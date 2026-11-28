@@ -109,7 +109,9 @@ cd /var/www/xiaomo && sudo bash deploy/deploy.sh 2>&1 | tee /tmp/deploy.log | ta
   每次请求回表比对 `users.token_version` → 改密码/后台 revoke 立刻失效。
 - 注册校验抽到 `src/lib/auth/register-core.ts`，网页 server action（`register.ts`）与桌面 API 共用。
 - 路由：`login` / `code` / `login-code` / `register` / `me` / `password`（改密返回新 token）/
-  `logout` / `favorites`（GET 列表、POST 切换）。
+  `logout` / `favorites`（GET 列表、POST 切换）/
+  **`resources`（GET 资源库列表，支持 `category`/`q`/`offset`/`limit`）** /
+  **`resource`（GET 详情 + 网盘链接，`?slug=`，公开可读）**。
 - **不返回任何 CORS 头**：只有非浏览器客户端带 Bearer 能用，网页 JS 拿不到（CSRF 面为 0）。
 - 桌面端默认站点 `https://ttals.com`，可在「设置 → 站点地址」改；本地联调用 `BEATRICE_SITE=http://127.0.0.1:3100`。
 
@@ -155,6 +157,26 @@ cd /var/www/xiaomo && sudo bash deploy/deploy.sh 2>&1 | tee /tmp/deploy.log | ta
     网站仓库，**改写 `pnpm-lock.yaml`**（实测发生过，已 `git checkout` 还原）。
 16. 桌面端打包不要签名：`electron-builder` 会去 GitHub 下 `winCodeSign`（本机代理配错会失败），
     `win.signAndEditExecutable=false` + `forceCodeSigning=false` 才能出 `win-unpacked`。
+17. **夸克登录态探测必须先「预热」**：只打 `pan.quark.cn/account/info` 会返回
+    `{success:true,data:{},code:"OK"}`（HTTP 200 但没昵称），看起来像「扫码成功却检测不到」。
+    正确顺序：先 `GET https://pan.quark.cn/`（让夸克补发 `__puus` 等业务 cookie），再查 account/info。
+    `account/info` 还要用**网页 UA**（`Chrome/131`），用网盘客户端 UA 会返回 `data:{}`。
+18. **夸克 webview 登录后的 cookie 是 host-only（domain=pan.quark.cn）**，Chromium 不会把它们发给
+    `drive-pc.quark.cn`，也不会发给 CDN 直链域名 → 接口 `31001`、下载 `412`。
+    实测 `net.request` **允许手动设 `Cookie` 头**，所以正确做法是：`session.cookies.get()` 读出全部
+    `*.quark.cn` cookie 拼成 Cookie 头，**API 调用和下载请求都显式带上**（`quark.cookieHeader()`）。
+    `normalizeCookieDomain()`（复制到 `.quark.cn`）只是辅助手段，不要依赖它。
+    另外：夸克直链会过期，重试必须重新取链（`Downloader.resolveUrl` + `task.source`）。
+19. 桌面端登录窗口用 `<webview partition="persist:quark">` 才能和主进程 `net.request` 共用 cookie；
+    宿主窗口必须 `webPreferences.webviewTag: true`，且 webview 由 `document.createElement('webview')` 建
+    （JSX 里没有这个标签，TS 会报错）。
+20. **下载不要用 `net.request`**：它复用 Chromium 的连接池（同 host 6 条 HTTP/1.1），512 分片也只有
+    ~4.3 MB/s。`dl.cjs` 已改成 Node 原生 `http/https`（keepAlive + `maxSockets: Infinity` +
+    `dns.setDefaultResultOrder('ipv4first')`），显式 Cookie 头照带。
+21. 桌面端下载的实测曲线（同一账号、67 MB 文件）：**32 线程≈1 MB/s、512≈5、1024≈8.8、2048 掉到几百 KB**
+    → 夸克按「每条请求」限速，并发越多越快，但 2048 会触发反压，所以界面封顶 1024、默认 512。
+    续传用 1 MB 分片 + `<文件名>.part.json` 位图 + 工作队列；**重试/续传必须复用 `task.file`**，
+    否则 `uniquePath` 换个名字，侧车对不上就又从头下（踩过）。
 
 ## 8. 还没收口的债
 
