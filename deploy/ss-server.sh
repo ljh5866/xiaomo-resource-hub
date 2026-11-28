@@ -49,19 +49,12 @@ JSON
 chmod 600 "$CONF"
 
 say "4/5 启动服务"
-# 优先用发行版自带的 unit；没有就用我们自己的
-UNIT=""
-for u in shadowsocks-libev.service shadowsocks-libev-server@.service; do
-  if systemctl list-unit-files 2>/dev/null | grep -q "^${u%%@*}"; then UNIT="$u"; break; fi
-done
+# 发行版自带的 shadowsocks-libev.service 用 `-c $CONFFILE`，这个变量在 Ubuntu 24.04 上没定义
+# → 启动就是 "ERROR: Invalid config path"。所以我们关掉它，用自己的 unit（绝对路径 -c）。
+systemctl disable --now shadowsocks-libev.service >/dev/null 2>&1 || true
+systemctl stop shadowsocks-libev-server@*.service >/dev/null 2>&1 || true
 
-if [ "$UNIT" = "shadowsocks-libev.service" ]; then
-  cp "$CONF" /etc/shadowsocks-libev/config.json
-  systemctl enable shadowsocks-libev >/dev/null 2>&1 || true
-  systemctl restart shadowsocks-libev
-else
-  # 自带一个最小 unit（Debian 的 unit 用 -c /etc/shadowsocks-libev/config.json）
-  cat > /etc/systemd/system/ss-hk.service <<UNITEOF
+cat > /etc/systemd/system/ss-hk.service <<UNITEOF
 [Unit]
 Description=Shadowsocks HK exit (xiaomo desktop)
 After=network-online.target
@@ -77,11 +70,11 @@ LimitNOFILE=65535
 [Install]
 WantedBy=multi-user.target
 UNITEOF
-  systemctl daemon-reload
-  systemctl enable ss-hk >/dev/null 2>&1 || true
-  systemctl restart ss-hk
-  UNIT="ss-hk.service"
-fi
+
+systemctl daemon-reload
+systemctl enable ss-hk >/dev/null 2>&1 || true
+systemctl restart ss-hk
+UNIT="ss-hk.service"
 sleep 2
 
 # 防火墙（ufw 未启用就跳过）
