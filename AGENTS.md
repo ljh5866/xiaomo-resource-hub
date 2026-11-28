@@ -187,6 +187,12 @@ cd /var/www/xiaomo && sudo bash deploy/deploy.sh 2>&1 | tee /tmp/deploy.log | ta
 - `view_count` 全库 0（详情页从不累加）；4923 条链接 `status` 全是 `unknown`（巡检从未落库）。
 - 百度 / UC / 迅雷 网盘解析未实现。
 - `DESIGN.md` 仍是初版深色方案（历史稿）；`.gitignore` 里的中文注释被 PowerShell 写成乱码。
+- **已下线（勿恢复）**：2026-11-29 桌面端曾做过「内置代理」——自带 Shadowsocks 客户端
+  （`electron/ss.cjs` + `tunnel.cjs` + `proxy.cjs`）+ `deploy/ss-server.sh` 在香港服务器上开出口。
+  用户被阿里云合规检测告警，要求全部删除。已执行：三个模块删除、主进程 `net:*` IPC 与 `applyProxy` 移除、
+  设置页「网络设置」子页删除、下载引擎代理穿线回退、仓库脚本 `git rm`、`store.json` 启动时清除
+  `ssUrl/tunnelOn/proxyOn`；服务器侧 `systemctl disable ss-hk` + 删 unit/配置 + `apt purge shadowsocks-libev`，
+  实测 8388/9000 从外网 TIMEOUT。**不要再在云服务器上跑翻墙协议，也别把节点链接写进仓库（仓库是 public）。**
 
 ## 9. 协作偏好
 
