@@ -65,6 +65,13 @@ ok_step "备份" "$(since $S)"
 # ─────────── 2. 拉代码 ───────────
 step "2/7 拉取代码"
 S=$(date +%s)
+# 属主纠偏：root 跑过部署会把 .git/objects 写成 root-owned，之后非 root 再 pull 就
+# "insufficient permission for adding an object ... unpack-objects failed"。
+if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
+  chown -R "$SUDO_USER" .git 2>/dev/null || true
+  git config --global --add safe.directory "$APP_DIR" 2>/dev/null || true
+  sudo -u "$SUDO_USER" git config --global --add safe.directory "$APP_DIR" 2>/dev/null || true
+fi
 BEFORE=$(git rev-parse --short HEAD)
 git pull --ff-only
 AFTER=$(git rev-parse --short HEAD)
