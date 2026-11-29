@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { site } from "@/content/site";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,10 +33,15 @@ export async function GET() {
   }
 
   if (!name) {
+    // 本地没有包：退到镜像地址（GitHub Release 资产），免得首页按钮直接 404
+    const mirror = process.env.APP_DOWNLOAD_URL || site.app.mirrorUrl;
+    if (mirror) {
+      return Response.redirect(mirror, 302);
+    }
     return new Response(
       JSON.stringify({
         ok: false,
-        message: "安装包还没上传到服务器（data/downloads/ 为空）",
+        message: "安装包还没上传到服务器（data/downloads/ 为空，也没配镜像地址）",
       }),
       { status: 404, headers: { "content-type": "application/json; charset=utf-8" } },
     );

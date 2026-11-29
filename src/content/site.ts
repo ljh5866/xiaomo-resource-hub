@@ -100,6 +100,11 @@ export const site = {
     secondaryHref: "/updates",
     /** 安装包由 /api/app/download 从服务器 data/downloads/ 里取最新的那个 */
     downloadHref: "/api/app/download",
+    /**
+     * 服务器上没有本地包时的兜底下载地址（GitHub Release 资产），
+     * 也可以在服务器 .env 里用 APP_DOWNLOAD_URL 覆盖。留空则返回 404 提示。
+     */
+    mirrorUrl: "",
     downloadNote: "免安装压缩包（.zip），解压到任意目录，双击 BeatriceResource.exe 就能跑。",
     metrics: [
       { label: "下载并发", value: "1024", unit: "线程" },
