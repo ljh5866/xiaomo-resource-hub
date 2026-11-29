@@ -34,11 +34,11 @@ if (home?.ok) {
   const js = html.match(/\/_next\/static\/[^"]+\.js/)?.[0];
   if (js) await check("JS", BASE + js, [200]);
 
-  // 新版浅色主题的标记（换主题时记得同步这里）
-  const hasLightTheme = /编号归档/.test(html);
-  results.push({ name: "新版文案", status: hasLightTheme ? 1 : 0, ok: hasLightTheme });
+  // 首页已改成桌面端下载页：认「下载 Windows 版」这个 CTA 与新版标题
+  const hasNewHome = /下载 Windows 版/.test(html) && /装进一个窗口/.test(html);
+  results.push({ name: "新版文案", status: hasNewHome ? 1 : 0, ok: hasNewHome });
 
-  const stillOld = /目录编号制/.test(html);
+  const stillOld = /别再翻十个网盘/.test(html);
   results.push({ name: "旧版残留", status: stillOld ? 1 : 0, ok: !stillOld });
 }
 
