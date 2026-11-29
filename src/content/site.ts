@@ -83,6 +83,85 @@ export const site = {
     icon: "图标库、插画包、UI 组件",
     ebook: "技术书、行业报告、手册",
   } as Record<string, string>,
+
+  /** 首页 = 桌面端（碧翠丝资源）下载页 */
+  app: {
+    name: "碧翠丝资源",
+    latin: "BEATRICE DESKTOP",
+    version: "0.1.0",
+    sizeLabel: "约 115 MB",
+    platform: "Windows 10 / 11 · 64 位",
+    eyebrow: "桌面端",
+    titleLines: ["资源库，", "装进一个窗口。"],
+    lead: "解析、取链、下载、续传，一条线走完。",
+    leadEmphasis: "账号与收藏和网站互通，网页上收藏的，打开软件就在。",
+    downloadLabel: "下载 Windows 版",
+    secondaryLabel: "先在网页浏览资源",
+    secondaryHref: "/updates",
+    /** 安装包由 /api/app/download 从服务器 data/downloads/ 里取最新的那个 */
+    downloadHref: "/api/app/download",
+    downloadNote: "免安装压缩包（.zip），解压到任意目录，双击 BeatriceResource.exe 就能跑。",
+    metrics: [
+      { label: "下载并发", value: "1024", unit: "线程" },
+      { label: "断点续传", value: "1 MB", unit: "分片" },
+      { label: "账号", value: "互通", unit: "网站" },
+    ],
+    features: [
+      {
+        title: "资源库内置",
+        desc: "四个分类、子标签筛选、搜索，都在软件里，点开详情直接取链。",
+      },
+      {
+        title: "网盘解析",
+        desc: "粘一条分享链接就能取直链，扫码登录在独立窗口里完成，cookie 只留在本机。",
+      },
+      {
+        title: "1024 线程并发",
+        desc: "按分片并发拉，实测 512 线程约 5 MB/s、1024 约 8.8 MB/s，还能自动降级防反压。",
+      },
+      {
+        title: "断点续传",
+        desc: "1 MB 一片 + 完成位图，暂停、重启、断网都能接着下，不从头再来。",
+      },
+      {
+        title: "收藏同步",
+        desc: "和网站同一套账号，网页上收藏的资源，软件里直接看得到。",
+      },
+      {
+        title: "干净卸载",
+        desc: "数据只落在安装目录与用户目录，卸载即走，不留常驻服务。",
+      },
+    ],
+    steps: [
+      { title: "下载解压", desc: "下载 .zip（约 180 MB），解压到任意目录，双击里面的 BeatriceResource.exe。" },
+      { title: "登录账号", desc: "用网站的账号密码或邮箱验证码登录，收藏会立刻同步过来。" },
+      { title: "粘链接或点资源", desc: "在资源库点「用解析打开」，或直接粘贴分享链接，取链后开始下载。" },
+    ],
+    requires: [
+      { k: "系统", v: "Windows 10 / 11（64 位）" },
+      { k: "磁盘", v: "解压后约 250 MB，另需下载目录空间" },
+      { k: "网络", v: "能访问本站与网盘即可；下载走直连" },
+      { k: "账号", v: "与网站同一个账号，无需另行注册" },
+    ],
+    faq: [
+      {
+        q: "和网页版是什么关系？",
+        a: "同一套账号与资源数据。网页适合搜和看，软件适合解析和下载；收藏两边实时同步。",
+      },
+      {
+        q: "为什么包这么大？",
+        a: "里面打包了 Chromium 运行时（Electron），所以压缩后约 115 MB、解压约 250 MB。换来的是不用装任何依赖，界面和网页一致。",
+      },
+      {
+        q: "会被杀毒软件拦吗？",
+        a: "安装包没有购买代码签名证书，个别杀软会对未签名程序提示。介意的话可以先看开源仓库再决定。",
+      },
+      {
+        q: "支持哪些网盘？",
+        a: "目前稳定支持夸克（含取链与下载）；百度、UC、迅雷、123 等在做，界面上会标「开发中」。",
+      },
+    ],
+  },
 } as const;
 
 export type SiteConfig = typeof site;

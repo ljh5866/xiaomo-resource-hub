@@ -127,6 +127,8 @@ ok_step "构建" "$(since $S)"
 # ─────────── 6. 交权 + 启动 ───────────
 step "6/7 交权并启动"
 S=$(date +%s)
+# 桌面端安装包放这里（/api/app/download 读它），部署时要保证目录存在且可读
+mkdir -p data/downloads
 sudo chown -R www-data:www-data .next data
 sudo systemctl start "$SERVICE"
 sleep 3

@@ -112,6 +112,11 @@ cd /var/www/xiaomo && sudo bash deploy/deploy.sh 2>&1 | tee /tmp/deploy.log | ta
   `logout` / `favorites`（GET 列表、POST 切换）/
   **`resources`（GET 资源库列表，支持 `category`/`q`/`offset`/`limit`）** /
   **`resource`（GET 详情 + 网盘链接，`?slug=`，公开可读）**。
+- 首页已改成**桌面端下载页**（`src/app/(front)/page.tsx` + `site.app` 文案块），
+  下载入口 `GET /api/app/download` 会流式返回服务器 `data/downloads/` 里最新的 `.exe|.zip`。
+  **安装包不进 git、不放 public**：本机 `desktop/release/碧翠丝资源-v0.1.0-win64.zip`（约 114 MB，
+  electron-builder 的 NSIS 需要联网下 nsis-3.x，本机代理坏掉时打不出来，所以走免安装 zip），
+  用 `scp` 传到服务器 `data/downloads/` 即可，`deploy.sh` 会 `mkdir -p data/downloads`。
 - **不返回任何 CORS 头**：只有非浏览器客户端带 Bearer 能用，网页 JS 拿不到（CSRF 面为 0）。
 - 桌面端默认站点 `https://ttals.com`，可在「设置 → 站点地址」改；本地联调用 `BEATRICE_SITE=http://127.0.0.1:3100`。
 
