@@ -61,15 +61,24 @@ export default async function HomePage() {
                 <MonitorDown className="size-4" strokeWidth={1.8} aria-hidden />
                 {app.downloadLabel}
               </a>
-              <Link href={app.secondaryHref} className={buttonStyles("secondary", "lg")}>
-                网页版资源库
-                <ArrowRight className="size-4" strokeWidth={1.5} aria-hidden />
+              <a
+                href={app.githubUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonStyles("secondary", "lg")}
+              >
+                <GitBranch className="size-4" strokeWidth={1.6} aria-hidden />
+                {app.githubLabel}
+              </a>
+              <Link href={app.secondaryHref} className="text-[13px] text-muted underline-offset-4 hover:text-accent hover:underline">
+                {app.secondaryLabel}
               </Link>
             </div>
 
             <p className="mt-3 font-mono text-[11px] tracking-wide text-dim">
               v{app.version} · {app.sizeLabel} · {app.platform}
             </p>
+            <p className="mt-1 text-[12px] text-dim">{app.githubNote}</p>
 
             <dl className="mt-9 grid max-w-lg grid-cols-3 gap-px border border-line bg-line">
               {app.metrics.map((m) => (
@@ -199,7 +208,16 @@ export default async function HomePage() {
             <p className="mt-2 text-[13px] leading-relaxed text-muted">{app.downloadNote}</p>
             <a href={app.downloadHref} className={`${buttonStyles("primary", "lg")} mt-5 w-full`}>
               <MonitorDown className="size-4" strokeWidth={1.8} aria-hidden />
-              {app.downloadLabel}
+              服务器直下
+            </a>
+            <a
+              href={app.githubUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${buttonStyles("secondary", "md")} mt-2 w-full`}
+            >
+              <GitBranch className="size-4" strokeWidth={1.6} aria-hidden />
+              {app.githubLabel}
             </a>
             <p className="mt-3 font-mono text-[11px] tracking-wide text-dim">
               {app.sizeLabel} · {app.platform}

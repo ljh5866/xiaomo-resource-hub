@@ -81,24 +81,30 @@ export const site = {
   app: {
     name: "碧翠丝资源",
     latin: "BEATRICE DESKTOP",
-    version: "0.1.0",
-    sizeLabel: "约 115 MB",
+    version: "0.1.1",
+    sizeLabel: "约 82 MB",
     platform: "Windows 10 / 11 · 64 位",
     eyebrow: "桌面端",
     titleLines: ["资源库，", "装进一个窗口。"],
     lead: "解析、取链、下载、续传，一条线走完。",
     leadEmphasis: "账号与收藏和网站互通，网页上收藏的，打开软件就在。",
     downloadLabel: "下载 Windows 版",
+    /** 服务器直下（/api/app/download 读 data/downloads/ 里最新的安装包） */
+    downloadHref: "/api/app/download",
+    /** GitHub Release 备用下载（发布会后填资产地址） */
+    githubUrl:
+      "https://github.com/ljh5866/xiaomo-resource-hub/releases/download/v0.1.1/beatrice-resource-Setup-0.1.1.exe",
+    githubLabel: "GitHub 下载",
+    githubNote: "两个地址同一个安装包；GitHub 走境外，服务器直下走香港",
     secondaryLabel: "关于本站",
     secondaryHref: "/about",
-    /** 安装包由 /api/app/download 从服务器 data/downloads/ 里取最新的那个 */
-    downloadHref: "/api/app/download",
     /**
      * 服务器上没有本地包时的兜底下载地址（GitHub Release 资产），
      * 也可以在服务器 .env 里用 APP_DOWNLOAD_URL 覆盖。留空则返回 404 提示。
      */
-    mirrorUrl: "",
-    downloadNote: "免安装压缩包（.zip），解压到任意目录，双击 BeatriceResource.exe 就能跑。",
+    mirrorUrl:
+      "https://github.com/ljh5866/xiaomo-resource-hub/releases/download/v0.1.1/beatrice-resource-Setup-0.1.1.exe",
+    downloadNote: "安装包（.exe），双击安装、可选安装目录，装完桌面和开始菜单都有快捷方式。",
     metrics: [
       { label: "下载并发", value: "1024", unit: "线程" },
       { label: "断点续传", value: "1 MB", unit: "分片" },
@@ -131,13 +137,13 @@ export const site = {
       },
     ],
     steps: [
-      { title: "下载解压", desc: "下载 .zip（约 180 MB），解压到任意目录，双击里面的 BeatriceResource.exe。" },
+      { title: "下载安装", desc: "下载 .exe，双击安装（可以改安装目录），完成后桌面、开始菜单都有入口。" },
       { title: "登录账号", desc: "用网站的账号密码或邮箱验证码登录，收藏会立刻同步过来。" },
       { title: "粘链接或点资源", desc: "在资源库点「用解析打开」，或直接粘贴分享链接，取链后开始下载。" },
     ],
     requires: [
       { k: "系统", v: "Windows 10 / 11（64 位）" },
-      { k: "磁盘", v: "解压后约 250 MB，另需下载目录空间" },
+      { k: "磁盘", v: "安装约 250 MB，另需下载目录空间" },
       { k: "网络", v: "能访问本站与网盘即可；下载走直连" },
       { k: "账号", v: "与网站同一个账号，无需另行注册" },
     ],
