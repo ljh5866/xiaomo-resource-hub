@@ -96,6 +96,16 @@ export const site = {
       "https://github.com/ljh5866/xiaomo-resource-hub/releases/download/v0.1.1/beatrice-resource-Setup-0.1.1.exe",
     githubLabel: "GitHub 下载",
     githubNote: "两个地址同一个安装包；GitHub 走境外，服务器直下走香港",
+    /** 低于此版本强制更新（也用 APP_MIN_VERSION 覆盖） */
+    minVersion: "0.1.0",
+    /** 本次更新说明，客户端弹窗里逐条展示 */
+    releaseNotes: [
+      "新增资源详情页：整页查看信息、收藏与下载链接",
+      "我的页拆成 下载区 / 收藏 / 账号 三个子页签",
+      "下载区可直接打开文件目录、连文件一起删除",
+      "头像支持点击上传（256×256）",
+      "新增深色 / 浅色 / 跟随系统主题",
+    ],
     secondaryLabel: "关于本站",
     secondaryHref: "/about",
     /**
