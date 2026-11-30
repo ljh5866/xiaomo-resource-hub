@@ -10,16 +10,7 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: "*",
         allow: "/",
         disallow: [
-          ...new Set([
-            `/${ADMIN_PATH}`,
-            "/admin",
-            "/go/",
-            "/api/",
-            "/search",
-            "/login",
-            "/register",
-            "/me",
-          ]),
+          ...new Set([`/${ADMIN_PATH}`, "/admin", "/api/", "/login", "/files/"]),
         ],
       },
     ],

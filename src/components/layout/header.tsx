@@ -1,44 +1,27 @@
 import Link from "next/link";
-import { Suspense } from "react";
-import { Bookmark, type LucideIcon } from "lucide-react";
+import { Info, type LucideIcon } from "lucide-react";
 import { site } from "@/content/site";
 import { UserMenu } from "@/components/auth/user-menu";
-import { SearchField } from "./search-field";
 
+/** 页头只剩 Logo + 关于 + 账号菜单：站点只做下载页，不再有站内搜索 */
 const NAV_ICONS: Partial<Record<string, LucideIcon>> = {
-  "/favorites": Bookmark,
+  "/about": Info,
 };
 
-function SearchFallback() {
-  return <div className="h-12 w-full border border-line bg-surface-2" aria-hidden />;
-}
-
-export function Logo({ size = "md" }: { size?: "md" | "lg" }) {
+export function Logo({ size = "sm" }: { size?: "sm" | "lg" } = {}) {
+  const box = size === "lg" ? "size-11 text-[19px]" : "size-8 text-[15px]";
+  const title = size === "lg" ? "text-[20px]" : "text-[15px]";
   return (
-    <Link
-      href="/"
-      aria-label={`${site.name} 首页`}
-      className="group flex items-center gap-2.5"
-    >
+    <Link href="/" className="flex items-center gap-2.5" aria-label={`${site.name} 首页`}>
       <span
+        className={`grid place-items-center border border-accent bg-accent font-sans font-bold text-on-accent ${box}`}
         aria-hidden
-        className={
-          "grid place-items-center rounded-[10px] bg-accent font-sans font-bold leading-none text-on-accent transition-colors group-hover:bg-accent-strong " +
-          (size === "lg" ? "size-12 text-xl" : "size-9 text-[15px]")
-        }
       >
         {site.seal}
       </span>
-      <span className="flex flex-col leading-none">
-        <span
-          className={
-            "font-sans font-semibold tracking-tight text-ink " +
-            (size === "lg" ? "text-xl" : "text-[17px]")
-          }
-        >
-          {site.name}
-        </span>
-        <span className="mt-1 font-mono text-[10px] tracking-[0.16em] text-dim">
+      <span className="leading-none">
+        <span className={`block font-sans font-semibold text-ink ${title}`}>{site.name}</span>
+        <span className="mt-1 block font-mono text-[10px] tracking-[0.18em] text-dim">
           {site.latin}
         </span>
       </span>
@@ -52,40 +35,22 @@ export function Header() {
       <div className="container-page flex h-16 items-center gap-4 lg:gap-8">
         <Logo />
 
-        <div className="hidden min-w-0 flex-1 lg:block">
-          <Suspense fallback={<SearchFallback />}>
-            <SearchField placeholder={site.search.header} />
-          </Suspense>
-        </div>
-
         <nav aria-label="主导航" className="ml-auto flex items-center gap-1">
-          {site.nav
-            .filter((item) => item.href !== "/login")
-            .map((item) => {
-              const Icon = NAV_ICONS[item.href];
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={
-                    "inline-flex min-h-11 items-center gap-1.5 px-3 text-sm text-muted transition-colors hover:text-accent " +
-                    ("desktopOnly" in item && item.desktopOnly ? "hidden md:inline-flex" : "")
-                  }
-                >
-                  {Icon && <Icon className="size-4" strokeWidth={1.5} aria-hidden />}
-                  <span className={Icon ? "hidden sm:inline" : ""}>{item.label}</span>
-                </Link>
-              );
-            })}
+          {site.nav.map((item) => {
+            const Icon = NAV_ICONS[item.href];
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="inline-flex min-h-11 items-center gap-1.5 px-3 text-sm text-muted transition-colors hover:text-accent"
+              >
+                {Icon && <Icon className="size-4" strokeWidth={1.5} aria-hidden />}
+                <span className={Icon ? "hidden sm:inline" : ""}>{item.label}</span>
+              </Link>
+            );
+          })}
           <UserMenu />
         </nav>
-      </div>
-
-      {/* 移动端：搜索框独占一行 */}
-      <div className="container-page pb-3 lg:hidden">
-        <Suspense fallback={<SearchFallback />}>
-          <SearchField placeholder={site.search.page} />
-        </Suspense>
       </div>
     </header>
   );

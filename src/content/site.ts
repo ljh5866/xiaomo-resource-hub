@@ -25,24 +25,17 @@ export const site = {
     ],
   },
 
-  nav: [
-    { href: "/c/software", label: "分类", desktopOnly: true },
-    { href: "/updates", label: "每日更新", desktopOnly: true },
-    { href: "/login", label: "登录" },
-  ],
+  nav: [{ href: "/about", label: "关于" }],
 
   footer: {
     blurb:
-      "只做索引，不做托管。每条链接标注最近校验时间，失效即降权并在修复后恢复。",
+      "本站只做一件事：提供桌面端「碧翠丝资源」的下载。资源浏览与解析都在软件里完成，网页不再承载资源页面。",
     links: [
       { href: "/about", label: "关于" },
       { href: "/about#source", label: "来源说明" },
-      { href: "/updates", label: "每日更新" },
-      { href: "/submit", label: "投稿" },
-      { href: "/rss.xml", label: "RSS" },
-      { href: "/about#report", label: "举报失效" },
+      { href: "/about#report", label: "联系与举报" },
     ],
-    legal: "本站仅收录公开发布的资源信息，如涉权利问题请通过「来源说明」页联系下架。",
+    legal: "本站仅提供桌面客户端分发，不托管任何资源文件；如涉权利问题请通过「来源说明」页联系下架。",
   },
 
   hero: {
@@ -96,8 +89,8 @@ export const site = {
     lead: "解析、取链、下载、续传，一条线走完。",
     leadEmphasis: "账号与收藏和网站互通，网页上收藏的，打开软件就在。",
     downloadLabel: "下载 Windows 版",
-    secondaryLabel: "先在网页浏览资源",
-    secondaryHref: "/updates",
+    secondaryLabel: "网页版资源库",
+    secondaryHref: "/about",
     /** 安装包由 /api/app/download 从服务器 data/downloads/ 里取最新的那个 */
     downloadHref: "/api/app/download",
     /**

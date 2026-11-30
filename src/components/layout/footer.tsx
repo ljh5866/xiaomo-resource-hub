@@ -18,9 +18,6 @@ export function Footer() {
               href={l.href}
               className="inline-flex min-h-11 items-center gap-1.5 text-[13px] text-muted transition-colors hover:text-accent"
             >
-              {l.label === "RSS" && (
-                <Rss className="size-3.5" strokeWidth={1.5} aria-hidden />
-              )}
               {l.label}
             </Link>
           ))}

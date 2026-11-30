@@ -15,10 +15,9 @@ import { site } from "@/content/site";
 import { buttonStyles } from "@/components/ui/button";
 import { JsonLd } from "@/components/seo/json-ld";
 import { websiteJsonLd } from "@/lib/seo";
-import { getSiteStats, listResources } from "@/lib/queries";
-import { formatCount } from "@/lib/utils";
 
-export const revalidate = 60;
+// 纯静态下载页：不查库、不 ISR，服务器只发 HTML
+export const dynamic = "force-static";
 
 const app = site.app;
 
@@ -32,8 +31,6 @@ export const metadata: Metadata = {
 const FEATURE_ICONS = [Layers, GitBranch, Zap, HardDriveDownload, ShieldCheck, Download];
 
 export default async function HomePage() {
-  const [stats, latest] = await Promise.all([getSiteStats(), listResources({ limit: 5 })]);
-
   return (
     <>
       <JsonLd data={websiteJsonLd()} />
@@ -117,10 +114,7 @@ export default async function HomePage() {
 
       {/* ───────── 功能 ───────── */}
       <section className="container-page py-14">
-        <SectionHead
-          title="装进桌面之后"
-          note={stats.total > 0 ? `${stats.total.toLocaleString("zh-CN")} 条资源，软件里是同一份数据` : "同一份数据"}
-        />
+        <SectionHead title="装进桌面之后" note="资源库、解析、下载全在软件里" />
         <div className="grid grid-cols-1 gap-px border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
           {app.features.map((f, i) => {
             const Icon = FEATURE_ICONS[i] ?? Layers;
@@ -237,34 +231,6 @@ export default async function HomePage() {
           ))}
         </div>
       </section>
-
-      {/* ───────── 站内最新（次要入口） ───────── */}
-      {latest.length > 0 && (
-        <section className="border-t border-line">
-          <div className="container-page py-12">
-            <SectionHead
-              title="站内最新收录"
-              note={`共 ${formatCount(stats.total)} 条，索引仍按原样更新`}
-              href="/updates"
-              hrefLabel="查看全部"
-            />
-            <ul className="border-t border-line">
-              {latest.map((r) => (
-                <li key={r.code} className="border-b border-line">
-                  <Link
-                    href={`/r/${r.slug}`}
-                    className="flex items-baseline gap-3 py-3 transition-colors hover:text-accent"
-                  >
-                    <span className="font-mono text-[11px] text-dim">{r.code}</span>
-                    <span className="min-w-0 flex-1 truncate text-[13.5px] text-ink">{r.title}</span>
-                    <ArrowRight className="size-3.5 shrink-0 text-dim" strokeWidth={1.5} aria-hidden />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-      )}
     </>
   );
 }
