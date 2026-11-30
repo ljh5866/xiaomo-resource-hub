@@ -1,25 +1,25 @@
-import Link from "next/link";
 import { ButtonLink } from "@/components/ui/button";
+import { site } from "@/content/site";
 
 export default function NotFound() {
   return (
     <div className="container-page grid place-items-center py-24">
       <div className="max-w-md text-center">
-        <p className="font-mono text-[11px] tracking-[0.22em] text-dim">404 · NOT IN INDEX</p>
-        <h1 className="mt-4 font-sans text-[32px] font-bold text-ink">
-          这张卡片不在目录里
-        </h1>
+        <p className="font-mono text-[11px] tracking-[0.22em] text-dim">404 · NOT FOUND</p>
+        <h1 className="mt-4 font-sans text-[32px] font-bold text-ink">这里没有页面</h1>
         <p className="mt-3 text-[14px] leading-relaxed text-muted">
-          可能资源已下架，或者链接地址抄错了。试试搜索，或者从分类重新进去。
+          本站现在只提供桌面客户端下载，资源和详情都在软件里 —— 网页端的列表、详情、搜索已经下线。
         </p>
-        <div className="mt-7 flex justify-center gap-3">
-          <ButtonLink href="/" variant="primary">回首页</ButtonLink>
-          <ButtonLink href="/search" variant="secondary">去搜索</ButtonLink>
+        <div className="mt-7 flex flex-wrap justify-center gap-3">
+          <ButtonLink href="/" variant="primary">
+            回下载页
+          </ButtonLink>
+          <ButtonLink href="/about" variant="secondary">
+            关于本站
+          </ButtonLink>
         </div>
         <p className="mt-6 text-[12px] text-dim">
-          编号形如 <span className="font-mono">XM-2026-0417</span>，可在
-          <Link href="/search" className="text-accent"> 搜索框 </Link>
-          直接粘贴。
+          需要资源？下载 {site.app.name}，在软件里搜索或用编号（如 XM-2026-0417）查找。
         </p>
       </div>
     </div>

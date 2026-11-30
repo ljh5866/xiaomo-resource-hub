@@ -89,7 +89,7 @@ export const site = {
     lead: "解析、取链、下载、续传，一条线走完。",
     leadEmphasis: "账号与收藏和网站互通，网页上收藏的，打开软件就在。",
     downloadLabel: "下载 Windows 版",
-    secondaryLabel: "网页版资源库",
+    secondaryLabel: "关于本站",
     secondaryHref: "/about",
     /** 安装包由 /api/app/download 从服务器 data/downloads/ 里取最新的那个 */
     downloadHref: "/api/app/download",

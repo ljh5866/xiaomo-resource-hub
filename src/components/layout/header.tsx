@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Info, type LucideIcon } from "lucide-react";
 import { site } from "@/content/site";
-import { UserMenu } from "@/components/auth/user-menu";
 
 /** 页头只剩 Logo + 关于 + 账号菜单：站点只做下载页，不再有站内搜索 */
 const NAV_ICONS: Partial<Record<string, LucideIcon>> = {
@@ -49,7 +48,6 @@ export function Header() {
               </Link>
             );
           })}
-          <UserMenu />
         </nav>
       </div>
     </header>
