@@ -30,6 +30,7 @@ const NAV: NavGroup[] = [
       { href: "/admin/reports", label: "举报", icon: "reports" },
       { href: "/admin/announcements", label: "公告", icon: "reports" },
       { href: "/admin/releases", label: "版本", icon: "imports" },
+      { href: "/admin/commits", label: "提交", icon: "dashboard" },
       { href: "/admin/links", label: "链接巡检", icon: "links" },
     ],
   },
