@@ -16,6 +16,24 @@ const TTL = {
   search: 10 * 60,
 };
 
+/** 抓取失败的作品，30 分钟内不再重试（否则建索引会卡在同一批） */
+const failedAids = new Map<string, number>();
+const FAIL_TTL_MS = 30 * 60 * 1000;
+
+function markFailed(aid: string) {
+  failedAids.set(aid, Date.now() + FAIL_TTL_MS);
+}
+
+function isFailed(aid: string) {
+  const until = failedAids.get(aid);
+  if (!until) return false;
+  if (Date.now() > until) {
+    failedAids.delete(aid);
+    return false;
+  }
+  return true;
+}
+
 type Cached<T> = { payload: T; updatedAt: number } | null;
 
 function readCache<T>(key: string): Cached<T> {
@@ -48,8 +66,37 @@ function now() {
   return Math.floor(Date.now() / 1000);
 }
 
+/* ---------------- 全局限速（源站会返回 429） ---------------- */
+
+let nextSlot = 0; // 下一次允许发起请求的时间
+let blockedUntil = 0; // 遇到 429 后的冷却截止
+const MIN_GAP_MS = 1200;
+
+async function waitSlot() {
+  for (;;) {
+    const nowMs = Date.now();
+    if (nowMs < blockedUntil) {
+      const wait = Math.min(15000, blockedUntil - nowMs);
+      if (wait <= 0) continue;
+      await new Promise((r) => setTimeout(r, wait));
+      continue;
+    }
+    const at = Math.max(nowMs, nextSlot);
+    nextSlot = at + MIN_GAP_MS;
+    if (at > nowMs) {
+      await new Promise((r) => setTimeout(r, at - nowMs));
+    }
+    return;
+  }
+}
+
+function noteStatus(status: number) {
+  if (status === 429) blockedUntil = Date.now() + 45000;
+}
+
 async function fetchHtml(pathOrUrl: string, timeoutMs = 12000): Promise<string> {
   const url = pathOrUrl.startsWith("http") ? pathOrUrl : `${BASE}${pathOrUrl}`;
+  await waitSlot();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -63,6 +110,7 @@ async function fetchHtml(pathOrUrl: string, timeoutMs = 12000): Promise<string> 
       signal: ctrl.signal,
       cache: "no-store",
     });
+    noteStatus(res.status);
     if (!res.ok) throw new Error(`源站 HTTP ${res.status}`);
     const buf = Buffer.from(await res.arrayBuffer());
     // 源站混用编码：正文页常是 GBK，其它页 UTF-8
@@ -218,7 +266,11 @@ export async function bookDetail(aid: string): Promise<BookDetail | null> {
     };
     writeCache(key, detail);
     return detail;
-  } catch {
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    // 429 是限流，属于"等一会儿再来"，不能当成这本书不存在
+    if (!/429/.test(msg)) markFailed(String(aid));
+    console.warn("[books] detail fail", aid, msg);
     return hit ? hit.payload : null;
   }
 }
@@ -453,10 +505,17 @@ export async function searchIndexed(q: string): Promise<{ indexed: number; items
 }
 
 /** 建索引：逐批抓详情页填标题/作者，返回剩余数量 */
-export async function indexBatch(limit = 40): Promise<{ total: number; indexed: number; remaining: number; added: number }> {
+export async function indexBatch(limit = 40): Promise<{
+  total: number;
+  indexed: number;
+  remaining: number;
+  added: number;
+  rateLimited: boolean;
+}> {
   const aids = await siteAids();
   const remainingAids: string[] = [];
   for (const aid of aids) {
+    if (isFailed(aid)) continue;
     const d = readCache<BookDetail>(`linovelib:detail:${aid}`);
     if (!d) remainingAids.push(aid);
   }
@@ -465,6 +524,7 @@ export async function indexBatch(limit = 40): Promise<{ total: number; indexed: 
   const batch = remainingAids.slice(0, Math.max(1, Math.min(120, limit)));
 
   let added = 0;
+  let rateLimited = false;
   const queue = batch.slice();
   const worker = async () => {
     for (;;) {
@@ -473,18 +533,23 @@ export async function indexBatch(limit = 40): Promise<{ total: number; indexed: 
       try {
         const d = await bookDetail(aid);
         if (d) added += 1;
-      } catch {
-        /* 单本失败继续 */
+        else if (Date.now() < blockedUntil) rateLimited = true;
+      } catch (e) {
+        if (/429/.test(e instanceof Error ? e.message : String(e))) rateLimited = true;
+        else markFailed(aid);
       }
     }
   };
-  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker(), worker(), worker()]);
+  await worker();
 
+  // 失败过的作品不再计入 remaining，避免"永远建不完"
+  const stillMissing = remainingAids.filter((aid) => !isFailed(aid)).length - added;
   return {
     total,
     indexed: indexedBefore + added,
-    remaining: Math.max(0, total - indexedBefore - added),
+    remaining: Math.max(0, stillMissing),
     added,
+    rateLimited,
   };
 }
 
