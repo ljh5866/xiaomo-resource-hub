@@ -64,10 +64,43 @@ async function fetchHtml(pathOrUrl: string, timeoutMs = 12000): Promise<string> 
       cache: "no-store",
     });
     if (!res.ok) throw new Error(`源站 HTTP ${res.status}`);
-    return await res.text();
+    const buf = Buffer.from(await res.arrayBuffer());
+    // 源站混用编码：正文页常是 GBK，其它页 UTF-8
+    const head = buf.subarray(0, 2048).toString("latin1");
+    const isGbk = /charset\s*=\s*["']?(gb2312|gbk|gb18030)/i.test(head);
+    if (isGbk) {
+      try {
+        return new TextDecoder("gbk").decode(buf);
+      } catch {
+        /* 回退 utf-8 */
+      }
+    }
+    return buf.toString("utf8");
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** 从 `<div id="TextContent">` 起按 div 配对找到真正的结束位置 */
+function sliceContainer(html: string, marker: string): string {
+  const start = html.indexOf(marker);
+  if (start < 0) return "";
+  const open = html.lastIndexOf("<div", start);
+  const from = open >= 0 ? open : start;
+  let depth = 0;
+  const re = /<div\b|<\/div>/gi;
+  re.lastIndex = from;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) {
+    if (m[0].toLowerCase().startsWith("</")) {
+      depth -= 1;
+      if (depth === 0) return html.slice(from, m.index + m[0].length);
+    } else {
+      depth += 1;
+    }
+    if (re.lastIndex > html.length) break;
+  }
+  return html.slice(from, from + 200000);
 }
 
 const strip = (s: string) =>
@@ -83,6 +116,11 @@ const strip = (s: string) =>
     .trim();
 
 const abs = (u: string) => (u.startsWith("http") ? u : `${BASE}${u.startsWith("/") ? "" : "/"}${u}`);
+
+/** 封面有固定规律：/files/article/image/{aid首位}/{aid}/{aid}s.jpg */
+function coverOf(aid: string) {
+  return `${BASE}/files/article/image/${aid[0]}/${aid}/${aid}s.jpg`;
+}
 
 export type BookItem = { aid: string; title: string; author: string; cover: string; url: string };
 
@@ -111,7 +149,7 @@ export async function listBooks(): Promise<BookItem[]> {
         aid,
         title,
         author: "",
-        cover: img ? abs(img[1]) : "",
+        cover: img ? abs(img[1]) : coverOf(aid),
         url: `${BASE}/novel/${aid}.html`,
       });
       if (items.length >= 60) break;
@@ -175,7 +213,7 @@ export async function bookDetail(aid: string): Promise<BookDetail | null> {
       author,
       status,
       intro: dec ? strip(dec[1]) : "",
-      cover: img ? abs(img[1]) : "",
+      cover: img ? abs(img[1]) : coverOf(String(aid)),
       volumes,
     };
     writeCache(key, detail);
@@ -228,6 +266,59 @@ export async function bookToc(aid: string): Promise<{
   const payload = { detail, chapters };
   if (chapters.length) writeCache(key, payload);
   return payload;
+}
+
+/** 正文：源站正文是静态 HTML（实测 1.3s 拿到全文），服务器缓存 30 天 */
+export async function bookChapter(
+  aid: string,
+  cid: string,
+): Promise<{ title: string; text: string; images: string[] } | null> {
+  const key = `linovelib:chapter:${aid}:${cid}`;
+  const hit = readCache<{ title: string; text: string; images: string[] }>(key);
+  if (hit && hit.payload.text && hit.payload.text.length > 20) return hit.payload;
+
+  try {
+    const html = await fetchHtml(`/novel/${aid}/${cid}.html`, 15000);
+
+    const titleM =
+      html.match(/<div id="mlfy_main_text">\s*<h1[^>]*>([\s\S]*?)<\/h1>/i) ||
+      html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+    const title = titleM ? strip(titleM[1]) : "";
+
+    const block = sliceContainer(html, 'id="TextContent"');
+    if (!block) return hit ? hit.payload : null;
+
+    const images: string[] = [];
+    block.replace(/<img[^>]+src="([^"]+)"/gi, (_m, src) => {
+      images.push(abs(src));
+      return "";
+    });
+
+    let text = block
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(p|div|h\d)>/gi, "\n\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/\(adsbygoogle[\s\S]*?\);/g, " ")
+      .replace(/[（(]\s*本章完\s*[）)]/g, "")
+      .replace(/[（(]\s*內容?容?加載失敗[^）)]*[）)]/g, "")
+      .replace(/[ \t]+/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+
+    const payload = { title, text, images };
+    if (text.length > 20) writeCache(key, payload);
+    return payload;
+  } catch {
+    return hit ? hit.payload : null;
+  }
 }
 
 /** 搜索：源站搜索要过「搜索验证」，这里只返回是否被拦 */
