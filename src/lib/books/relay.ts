@@ -321,6 +321,95 @@ export async function bookChapter(
   }
 }
 
+/** 全站作品目录：sitemap.xml 里有全部作品的 aid（5600+） */
+async function siteAids(): Promise<string[]> {
+  const key = "linovelib:aidlist";
+  const hit = readCache<string[]>(key);
+  if (hit && now() - hit.updatedAt < 24 * 3600) return hit.payload;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const res = await fetch(`${BASE}/sitemap.xml`, {
+      headers: { "user-agent": UA },
+      signal: ctrl.signal,
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`sitemap HTTP ${res.status}`);
+    const xml = await res.text();
+    const ids: string[] = [];
+    const re = /<loc>[^<]*\/novel\/(\d+)\.html<\/loc>/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(xml))) {
+      if (!ids.includes(m[1])) ids.push(m[1]);
+    }
+    ids.sort((a, b) => Number(b) - Number(a)); // 新号在前，通常也是新书
+    if (ids.length) writeCache(key, ids);
+    return ids;
+  } catch {
+    return hit ? hit.payload : [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export type CatalogItem = { aid: string; title: string | null; author: string; cover: string };
+
+/**
+ * 目录分页 + 增量补全：
+ * 每次请求最多为 12 个还没抓过的作品补标题（并发 4、总预算 7s），结果进缓存，
+ * 所以翻几页之后书库会越用越全。
+ */
+export async function bookCatalog(offset: number, limit: number): Promise<{
+  total: number;
+  offset: number;
+  limit: number;
+  indexed: number;
+  items: CatalogItem[];
+}> {
+  const aids = await siteAids();
+  const total = aids.length;
+  const slice = aids.slice(Math.max(0, offset), Math.max(0, offset) + Math.max(1, Math.min(120, limit)));
+
+  const items: CatalogItem[] = slice.map((aid) => {
+    const d = readCache<BookDetail>(`linovelib:detail:${aid}`);
+    return {
+      aid,
+      title: d ? d.payload.title : null,
+      author: d ? d.payload.author : "",
+      cover: coverOf(aid),
+    };
+  });
+
+  const unknown = items.filter((x) => !x.title).map((x) => x.aid).slice(0, 6);
+  if (unknown.length) {
+    const deadline = Date.now() + 5000;
+    const queue = unknown.slice();
+    const worker = async () => {
+      for (;;) {
+        const aid = queue.shift();
+        if (!aid || Date.now() > deadline) return;
+        try {
+          const d = await bookDetail(aid);
+          if (d) {
+            const item = items.find((x) => x.aid === aid);
+            if (item) {
+              item.title = d.title;
+              item.author = d.author;
+            }
+          }
+        } catch {
+          /* 单个失败不影响整页 */
+        }
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+  }
+
+  const indexed = items.filter((x) => x.title).length;
+  return { total, offset, limit, indexed, items };
+}
+
 /** 搜索：源站搜索要过「搜索验证」，这里只返回是否被拦 */
 export async function searchBooks(q: string): Promise<{ gated: boolean; items: BookItem[] }> {
   const key = `linovelib:search:${q}`;
