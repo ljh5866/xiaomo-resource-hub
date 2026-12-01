@@ -1,4 +1,4 @@
-import { get, run } from "@/db/client";
+import { all, get, run } from "@/db/client";
 
 /**
  * 轻小说元数据中继。
@@ -410,7 +410,85 @@ export async function bookCatalog(offset: number, limit: number): Promise<{
   return { total, offset, limit, indexed, items };
 }
 
-/** 搜索：源站搜索要过「搜索验证」，这里只返回是否被拦 */
+/* ---------------- 本地索引（书名 / 作者可搜） ---------------- */
+
+/** 用 SQL LIKE 在已缓存的详情里做书名 / 作者搜索（5600 行量级，毫秒级） */
+export async function searchIndexed(q: string): Promise<{ indexed: number; items: BookItem[] }> {
+  const kw = q.trim();
+  const totalRow = get<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM book_cache WHERE key LIKE 'linovelib:detail:%'",
+  );
+  const indexed = totalRow?.n ?? 0;
+  if (!kw) return { indexed, items: [] };
+
+  const rows = all<{ payload: string }>(
+    `SELECT payload FROM book_cache
+     WHERE key LIKE 'linovelib:detail:%' AND payload LIKE ?
+     LIMIT 60`,
+    `%${kw}%`,
+  );
+  const list = rows;
+  const items: BookItem[] = [];
+  const seen = new Set<string>();
+  for (const row of list) {
+    try {
+      const d = JSON.parse(row.payload) as BookDetail;
+      if (!d || !d.aid || seen.has(d.aid)) continue;
+      const hitTitle = (d.title || "").includes(kw);
+      const hitAuthor = (d.author || "").includes(kw);
+      if (!hitTitle && !hitAuthor) continue;
+      seen.add(d.aid);
+      items.push({
+        aid: d.aid,
+        title: d.title,
+        author: d.author || "",
+        cover: d.cover || coverOf(d.aid),
+        url: `${BASE}/novel/${d.aid}.html`,
+      });
+    } catch {
+      /* 跳过坏缓存 */
+    }
+  }
+  return { indexed, items };
+}
+
+/** 建索引：逐批抓详情页填标题/作者，返回剩余数量 */
+export async function indexBatch(limit = 40): Promise<{ total: number; indexed: number; remaining: number; added: number }> {
+  const aids = await siteAids();
+  const remainingAids: string[] = [];
+  for (const aid of aids) {
+    const d = readCache<BookDetail>(`linovelib:detail:${aid}`);
+    if (!d) remainingAids.push(aid);
+  }
+  const total = aids.length;
+  const indexedBefore = total - remainingAids.length;
+  const batch = remainingAids.slice(0, Math.max(1, Math.min(120, limit)));
+
+  let added = 0;
+  const queue = batch.slice();
+  const worker = async () => {
+    for (;;) {
+      const aid = queue.shift();
+      if (!aid) return;
+      try {
+        const d = await bookDetail(aid);
+        if (d) added += 1;
+      } catch {
+        /* 单本失败继续 */
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker(), worker(), worker()]);
+
+  return {
+    total,
+    indexed: indexedBefore + added,
+    remaining: Math.max(0, total - indexedBefore - added),
+    added,
+  };
+}
+
+/** 搜索：先查本地索引，再试源站（源站要过验证时返回 gated） */
 export async function searchBooks(q: string): Promise<{ gated: boolean; items: BookItem[] }> {
   const key = `linovelib:search:${q}`;
   const hit = readCache<{ gated: boolean; items: BookItem[] }>(key);
