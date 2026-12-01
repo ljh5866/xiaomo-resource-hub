@@ -95,6 +95,21 @@ function noteStatus(status: number) {
 }
 
 async function fetchHtml(pathOrUrl: string, timeoutMs = 12000): Promise<string> {
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await fetchHtmlOnce(pathOrUrl, timeoutMs);
+    } catch (e) {
+      lastErr = e;
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/429/.test(msg)) throw e; // 限流交给上层冷却，不重试
+      await new Promise((r) => setTimeout(r, 600 + attempt * 600));
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+}
+
+async function fetchHtmlOnce(pathOrUrl: string, timeoutMs = 12000): Promise<string> {
   const url = pathOrUrl.startsWith("http") ? pathOrUrl : `${BASE}${pathOrUrl}`;
   await waitSlot();
   const ctrl = new AbortController();
@@ -226,7 +241,13 @@ export type BookDetail = {
 export async function bookDetail(aid: string): Promise<BookDetail | null> {
   const key = `linovelib:detail:${aid}`;
   const hit = readCache<BookDetail>(key);
-  if (hit && now() - hit.updatedAt < TTL.detail) return hit.payload;
+  // 老缓存可能是"0 卷"（旧解析规则漏了 javascript: 卷），这种要重抓
+  const usable =
+    hit &&
+    now() - hit.updatedAt < TTL.detail &&
+    hit.payload &&
+    ((hit.payload.volumes && hit.payload.volumes.length > 0) || hit.payload.restricted);
+  if (usable) return hit!.payload;
 
   try {
     const html = await fetchHtml(`/novel/${aid}.html`);
@@ -294,10 +315,14 @@ export async function bookToc(aid: string): Promise<{
   restricted?: boolean;
 } | null> {
   const key = `linovelib:toc:${aid}`;
-  const hit = readCache<{ detail: BookDetail | null; chapters: { cid: string; title: string; vid: string; volName: string }[] }>(
+  const hit = readCache<{ detail: BookDetail | null; chapters: { cid: string; title: string; vid: string; volName: string }[]; restricted?: boolean }>(
     key,
   );
-  if (hit && now() - hit.updatedAt < TTL.toc) return hit.payload;
+  // 只有真的拿到章节（或确认受限）才用缓存，避免"0 章"缓存永久卡住
+  if (hit && now() - hit.updatedAt < TTL.toc) {
+    const cached = hit.payload;
+    if (cached && (cached.chapters.length > 0 || cached.restricted)) return cached;
+  }
 
   const detail = await bookDetail(aid);
   if (!detail) return hit ? hit.payload : null;
