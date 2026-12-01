@@ -312,6 +312,27 @@ export async function catalog(offset: number, limit: number): Promise<{
       url: `${BASE}/book/${aid}.htm`,
     };
   });
+
+  // 顺手补几本没抓过的标题，翻页越用越全
+  const unknown = items.filter((x) => !x.title).map((x) => x.aid).slice(0, 4);
+  if (unknown.length) {
+    const deadline = Date.now() + 4500;
+    for (const aid of unknown) {
+      if (Date.now() > deadline) break;
+      try {
+        const d = await detail(aid);
+        if (!d) continue;
+        const item = items.find((x) => x.aid === aid);
+        if (item) {
+          item.title = d.title;
+          item.author = d.author;
+        }
+      } catch {
+        /* 单本失败不影响整页 */
+      }
+    }
+  }
+
   const indexedRow = get<{ n: number }>("SELECT COUNT(*) AS n FROM book_cache WHERE key LIKE 'wk8:detail:%'");
   return { total: ids.length, indexed: indexedRow?.n ?? 0, items };
 }
