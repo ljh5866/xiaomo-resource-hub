@@ -53,6 +53,8 @@ const now = () => Math.floor(Date.now() / 1000);
 
 let nextSlot = 0;
 let blockedUntil = 0;
+/** 源站按 IP 拒绝（403）时，10 分钟内不再重试，直接快速失败 */
+let siteBlockedUntil = 0;
 const MIN_GAP_MS = 900;
 
 async function waitSlot() {
@@ -71,6 +73,9 @@ async function waitSlot() {
 
 /** 取 GBK 页面；带重试与冷却 */
 async function fetchGbk(path: string, timeoutMs = 15000): Promise<string> {
+  if (Date.now() < siteBlockedUntil) {
+    throw new Error("源站拒绝服务器 IP（403），改用客户端直连");
+  }
   const url = path.startsWith("http") ? path : `${BASE}${path}`;
   let lastErr: unknown = null;
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -88,7 +93,11 @@ async function fetchGbk(path: string, timeoutMs = 15000): Promise<string> {
         signal: ctrl.signal,
         cache: "no-store",
       });
-      if (res.status === 403 || res.status === 429) {
+      if (res.status === 403) {
+        siteBlockedUntil = Date.now() + 10 * 60 * 1000;
+        throw new Error("源站拒绝服务器 IP（403）");
+      }
+      if (res.status === 429) {
         blockedUntil = Date.now() + 60000;
         throw new Error(`源站 HTTP ${res.status}`);
       }
