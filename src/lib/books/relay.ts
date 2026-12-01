@@ -1,0 +1,276 @@
+import { get, run } from "@/db/client";
+
+/**
+ * 轻小说元数据中继。
+ * 只做四件事：书单 / 详情 / 目录 / 搜索，返回小 JSON，落 book_cache 表。
+ * 正文不进这里（客户端直连抓，避免带宽与责任）。
+ */
+const BASE = "https://www.linovelib.com";
+const UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+const TTL = {
+  list: 10 * 60,
+  detail: 24 * 3600,
+  toc: 24 * 3600,
+  search: 10 * 60,
+};
+
+type Cached<T> = { payload: T; updatedAt: number } | null;
+
+function readCache<T>(key: string): Cached<T> {
+  try {
+    const row = get<{ payload: string; updatedAt: number }>(
+      "SELECT payload, updated_at AS updatedAt FROM book_cache WHERE key = ?",
+      key,
+    );
+    if (!row) return null;
+    return { payload: JSON.parse(row.payload) as T, updatedAt: row.updatedAt };
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(key: string, payload: unknown) {
+  try {
+    run(
+      `INSERT INTO book_cache (key, payload, updated_at) VALUES (?, ?, unixepoch())
+       ON CONFLICT(key) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`,
+      key,
+      JSON.stringify(payload),
+    );
+  } catch {
+    /* 缓存失败不影响返回 */
+  }
+}
+
+function now() {
+  return Math.floor(Date.now() / 1000);
+}
+
+async function fetchHtml(pathOrUrl: string, timeoutMs = 12000): Promise<string> {
+  const url = pathOrUrl.startsWith("http") ? pathOrUrl : `${BASE}${pathOrUrl}`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "user-agent": UA,
+        accept: "text/html,application/xhtml+xml",
+        "accept-language": "zh-CN,zh;q=0.9",
+        referer: `${BASE}/`,
+      },
+      signal: ctrl.signal,
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`源站 HTTP ${res.status}`);
+    return await res.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const strip = (s: string) =>
+  s
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const abs = (u: string) => (u.startsWith("http") ? u : `${BASE}${u.startsWith("/") ? "" : "/"}${u}`);
+
+export type BookItem = { aid: string; title: string; author: string; cover: string; url: string };
+
+/** 首页书单 */
+export async function listBooks(): Promise<BookItem[]> {
+  const key = "linovelib:list";
+  const hit = readCache<BookItem[]>(key);
+  if (hit && now() - hit.updatedAt < TTL.list) return hit.payload;
+
+  try {
+    const html = await fetchHtml("/");
+    const items: BookItem[] = [];
+    const seen = new Set<string>();
+    const re = /<a[^>]+href="\/novel\/(\d+)\.html"[^>]*>([\s\S]{0,400}?)<\/a>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(html))) {
+      const aid = m[1];
+      if (seen.has(aid)) continue;
+      const inner = m[2];
+      const img = inner.match(/<img[^>]+src="([^"]+)"/i);
+      const alt = inner.match(/alt="([^"]+)"/i);
+      const title = (alt ? alt[1] : strip(inner)).trim();
+      if (!title || title.length < 2) continue;
+      seen.add(aid);
+      items.push({
+        aid,
+        title,
+        author: "",
+        cover: img ? abs(img[1]) : "",
+        url: `${BASE}/novel/${aid}.html`,
+      });
+      if (items.length >= 60) break;
+    }
+    if (items.length) writeCache(key, items);
+    return items;
+  } catch {
+    return hit ? hit.payload : [];
+  }
+}
+
+export type BookDetail = {
+  aid: string;
+  title: string;
+  author: string;
+  status: string;
+  intro: string;
+  cover: string;
+  volumes: { vid: string; name: string }[];
+};
+
+/** 详情 + 卷列表 */
+export async function bookDetail(aid: string): Promise<BookDetail | null> {
+  const key = `linovelib:detail:${aid}`;
+  const hit = readCache<BookDetail>(key);
+  if (hit && now() - hit.updatedAt < TTL.detail) return hit.payload;
+
+  try {
+    const html = await fetchHtml(`/novel/${aid}.html`);
+    const name = html.match(/<h1[^>]*class="book-name"[^>]*>([\s\S]*?)<\/h1>/i) || html.match(/<div class="book-name">([\s\S]*?)<\/div>/i);
+    const img = html.match(/<div class="book-img[^"]*">[\s\S]{0,300}?<img[^>]+src="([^"]+)"/i);
+    const infoBlock = html.match(/<div class="book-info">([\s\S]*?)<\/div>\s*<div class="book-dec/i) || html.match(/<div class="book-info">([\s\S]*?)<\/div>/i);
+    const dec = html.match(/<div class="book-dec[^"]*">([\s\S]*?)<\/div>/i);
+    const infoText = infoBlock ? strip(infoBlock[1]) : "";
+    const stateText = (html.match(/<a[^>]+class="state"[^>]*>([\s\S]*?)<\/a>/i) || [])[1] || "";
+
+    const author =
+      (infoText.match(/作\s*者[：:]\s*([^\s|/]+)/) || [])[1] ||
+      (infoText.match(/译\s*者[：:]\s*([^\s|/]+)/) || [])[1] ||
+      "";
+    const status = strip(stateText) || (infoText.match(/(连载中|連載中|已完结|已完結|暂停|暫停)/) || [])[1] || "";
+
+    const volumes: { vid: string; name: string }[] = [];
+    const volRe = /href="\/novel\/\d+\/vol_(\d+)\.html"[^>]*?(?:title="([^"]*)")?[^>]*>([\s\S]{0,300}?)<\/a>/gi;
+    let vm: RegExpExecArray | null;
+    while ((vm = volRe.exec(html))) {
+      const vid = vm[1];
+      const title = (vm[2] || "").trim() || strip(vm[3]);
+      if (!title) continue;
+      if (volumes.some((v) => v.vid === vid)) continue;
+      volumes.push({ vid, name: title });
+    }
+    volumes.sort((a, b) => {
+      const rank = (n: string) => (/番外|特典|短篇|外传|外傳|后记|後記/.test(n) ? 1 : 0);
+      return rank(a.name) - rank(b.name);
+    });
+
+    const detail: BookDetail = {
+      aid: String(aid),
+      title: name ? strip(name[1]) : `作品 ${aid}`,
+      author,
+      status,
+      intro: dec ? strip(dec[1]) : "",
+      cover: img ? abs(img[1]) : "",
+      volumes,
+    };
+    writeCache(key, detail);
+    return detail;
+  } catch {
+    return hit ? hit.payload : null;
+  }
+}
+
+/** 目录：详情 + 各卷章节，卷页并发 3 路 */
+export async function bookToc(aid: string): Promise<{
+  detail: BookDetail | null;
+  chapters: { cid: string; title: string; vid: string; volName: string }[];
+} | null> {
+  const key = `linovelib:toc:${aid}`;
+  const hit = readCache<{ detail: BookDetail | null; chapters: { cid: string; title: string; vid: string; volName: string }[] }>(
+    key,
+  );
+  if (hit && now() - hit.updatedAt < TTL.toc) return hit.payload;
+
+  const detail = await bookDetail(aid);
+  if (!detail) return hit ? hit.payload : null;
+
+  const chapters: { cid: string; title: string; vid: string; volName: string }[] = [];
+  const queue = detail.volumes.slice();
+
+  const worker = async () => {
+    for (;;) {
+      const v = queue.shift();
+      if (!v) return;
+      try {
+        const html = await fetchHtml(`/novel/${aid}/vol_${v.vid}.html`);
+        const re = /href="\/novel\/\d+\/(\d+)\.html"[^>]*?(?:title="([^"]*)")?[^>]*>([\s\S]{0,200}?)<\/a>/gi;
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(html))) {
+          const cid = m[1];
+          const title = (m[2] || "").trim() || strip(m[3]);
+          if (!title) continue;
+          if (chapters.some((c) => c.cid === cid)) continue;
+          chapters.push({ cid, title, vid: v.vid, volName: v.name });
+        }
+      } catch {
+        /* 单卷失败不影响整体 */
+      }
+    }
+  };
+
+  await Promise.all([worker(), worker(), worker()]);
+
+  const payload = { detail, chapters };
+  if (chapters.length) writeCache(key, payload);
+  return payload;
+}
+
+/** 搜索：源站搜索要过「搜索验证」，这里只返回是否被拦 */
+export async function searchBooks(q: string): Promise<{ gated: boolean; items: BookItem[] }> {
+  const key = `linovelib:search:${q}`;
+  const hit = readCache<{ gated: boolean; items: BookItem[] }>(key);
+  if (hit && now() - hit.updatedAt < TTL.search) return hit.payload;
+
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    const res = await fetch(`${BASE}/S6/`, {
+      method: "POST",
+      headers: {
+        "user-agent": UA,
+        "content-type": "application/x-www-form-urlencoded",
+        referer: `${BASE}/`,
+      },
+      body: new URLSearchParams({ searchkey: q }).toString(),
+      signal: ctrl.signal,
+      cache: "no-store",
+    });
+    clearTimeout(timer);
+    const html = await res.text();
+    const gated = /搜索验证|verify/i.test(html) && !/\/novel\/\d+\.html/.test(html);
+    const items: BookItem[] = [];
+    if (!gated) {
+      const re = /<a[^>]+href="\/novel\/(\d+)\.html"[^>]*>([\s\S]{0,300}?)<\/a>/gi;
+      const seen = new Set<string>();
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(html))) {
+        if (seen.has(m[1])) continue;
+        const t = strip(m[2]);
+        if (!t) continue;
+        seen.add(m[1]);
+        items.push({ aid: m[1], title: t, author: "", cover: "", url: `${BASE}/novel/${m[1]}.html` });
+        if (items.length >= 30) break;
+      }
+    }
+    const payload = { gated, items };
+    writeCache(key, payload);
+    return payload;
+  } catch {
+    return hit ? hit.payload : { gated: false, items: [] };
+  }
+}
