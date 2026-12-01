@@ -165,9 +165,10 @@ const strip = (s: string) =>
 
 const abs = (u: string) => (u.startsWith("http") ? u : `${BASE}${u.startsWith("/") ? "" : "/"}${u}`);
 
-/** 封面有固定规律：/files/article/image/{aid首位}/{aid}/{aid}s.jpg */
+/** 封面有固定规律：/files/article/image/{首位|0}/{aid}/{aid}s.jpg（aid<1000 用 0 目录） */
 function coverOf(aid: string) {
-  return `${BASE}/files/article/image/${aid[0]}/${aid}/${aid}s.jpg`;
+  const dir = Number(aid) < 1000 ? "0" : String(aid)[0];
+  return `${BASE}/files/article/image/${dir}/${aid}/${aid}s.jpg`;
 }
 
 export type BookItem = { aid: string; title: string; author: string; cover: string; url: string };
@@ -216,7 +217,9 @@ export type BookDetail = {
   status: string;
   intro: string;
   cover: string;
-  volumes: { vid: string; name: string }[];
+  volumes: { vid: string; name: string; restricted?: boolean }[];
+  /** 源站标注「没有可阅读的章节」（审核未通过 / 需权限） */
+  restricted?: boolean;
 };
 
 /** 详情 + 卷列表 */
@@ -240,16 +243,24 @@ export async function bookDetail(aid: string): Promise<BookDetail | null> {
       "";
     const status = strip(stateText) || (infoText.match(/(连载中|連載中|已完结|已完結|暂停|暫停)/) || [])[1] || "";
 
-    const volumes: { vid: string; name: string }[] = [];
+    const volumes: { vid: string; name: string; restricted?: boolean }[] = [];
+    const addVol = (vid: string, vname: string, restricted: boolean) => {
+      if (!vid || !vname) return;
+      if (volumes.some((v) => v.vid === vid)) return;
+      volumes.push({ vid, name: vname, restricted });
+    };
+    // 普通卷：href="/novel/{aid}/vol_{vid}.html"
     const volRe = /href="\/novel\/\d+\/vol_(\d+)\.html"[^>]*?(?:title="([^"]*)")?[^>]*>([\s\S]{0,300}?)<\/a>/gi;
     let vm: RegExpExecArray | null;
     while ((vm = volRe.exec(html))) {
-      const vid = vm[1];
-      const title = (vm[2] || "").trim() || strip(vm[3]);
-      if (!title) continue;
-      if (volumes.some((v) => v.vid === vid)) continue;
-      volumes.push({ vid, name: title });
+      addVol(vm[1], (vm[2] || "").trim() || strip(vm[3]), false);
     }
+    // 受限卷：<a href="javascript:;" aria-disabled="true" data-id="326494" title="…">
+    const lockedRe = /<a[^>]*href="javascript:;"[^>]*data-id="(\d+)"[^>]*title="([^"]+)"[^>]*>/gi;
+    while ((vm = lockedRe.exec(html))) {
+      addVol(vm[1], strip(vm[2]), true);
+    }
+    const restricted = /沒有可閱讀的章節|没有可阅读的章节|無法閱讀|无法阅读/.test(html);
     volumes.sort((a, b) => {
       const rank = (n: string) => (/番外|特典|短篇|外传|外傳|后记|後記/.test(n) ? 1 : 0);
       return rank(a.name) - rank(b.name);
@@ -263,6 +274,7 @@ export async function bookDetail(aid: string): Promise<BookDetail | null> {
       intro: dec ? strip(dec[1]) : "",
       cover: img ? abs(img[1]) : coverOf(String(aid)),
       volumes,
+      restricted,
     };
     writeCache(key, detail);
     return detail;
@@ -279,6 +291,7 @@ export async function bookDetail(aid: string): Promise<BookDetail | null> {
 export async function bookToc(aid: string): Promise<{
   detail: BookDetail | null;
   chapters: { cid: string; title: string; vid: string; volName: string }[];
+  restricted?: boolean;
 } | null> {
   const key = `linovelib:toc:${aid}`;
   const hit = readCache<{ detail: BookDetail | null; chapters: { cid: string; title: string; vid: string; volName: string }[] }>(
@@ -315,7 +328,12 @@ export async function bookToc(aid: string): Promise<{
 
   await Promise.all([worker(), worker(), worker()]);
 
-  const payload = { detail, chapters };
+  const onlyLocked = detail.volumes.length > 0 && detail.volumes.every((v) => v.restricted);
+  const payload = {
+    detail,
+    chapters,
+    restricted: chapters.length === 0 && (detail.restricted || onlyLocked),
+  };
   if (chapters.length) writeCache(key, payload);
   return payload;
 }
