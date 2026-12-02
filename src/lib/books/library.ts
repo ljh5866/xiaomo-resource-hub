@@ -129,3 +129,9 @@ export function upsertBook(input: {
 
   return { aid, chapters: input.chapters.length, bytes };
 }
+
+
+export function deleteBook(aid: string) {
+  run(`DELETE FROM lib_chapters WHERE aid = ?`, aid);
+  run(`DELETE FROM lib_books WHERE aid = ?`, aid);
+}

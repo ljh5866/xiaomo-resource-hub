@@ -37,7 +37,8 @@ const NAV: NavGroup[] = [
   {
     group: "系统",
     items: [
-      { href: "/admin/imports", label: "批量导入", icon: "imports" },
+      { href: "/admin/library", label: "书库", icon: "resources" },
+    { href: "/admin/imports", label: "批量导入", icon: "imports" },
       { href: "/admin/users", label: "用户", icon: "users" },
     ],
   },
