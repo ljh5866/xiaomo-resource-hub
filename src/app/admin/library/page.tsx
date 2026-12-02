@@ -5,7 +5,18 @@ import { uploadBookTxt, removeBook } from "@/lib/admin/library-actions";
 export const dynamic = "force-dynamic";
 
 export default async function AdminLibraryPage() {
-  const { total, items, presses } = listBooks({ offset: 0, limit: 200 });
+  let total = 0;
+  let items: Awaited<ReturnType<typeof listBooks>>["items"] = [];
+  let presses: Awaited<ReturnType<typeof listBooks>>["presses"] = [];
+  let loadError = "";
+  try {
+    const data = listBooks({ offset: 0, limit: 200 });
+    total = data.total;
+    items = data.items;
+    presses = data.presses;
+  } catch (e) {
+    loadError = e instanceof Error ? e.message : String(e);
+  }
 
   return (
     <div className="space-y-6 p-6">
@@ -20,6 +31,15 @@ export default async function AdminLibraryPage() {
           共 <b className="text-neutral-900">{total}</b> 本 · 文库 {presses.length} 个
         </div>
       </header>
+
+      {loadError && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          读取书库失败：{loadError}
+          <div className="mt-1 text-xs text-red-500">
+            若提示 no such table，说明迁移没跑：服务器执行 <code>node scripts/migrate.mjs</code>。
+          </div>
+        </div>
+      )}
 
       <form
         action={async (fd: FormData) => {
