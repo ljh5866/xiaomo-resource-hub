@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { listBooks } from "@/lib/books/library";
 import { uploadBookTxt, removeBook } from "@/lib/admin/library-actions";
+import ImportPanel from "./import-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,8 @@ export default async function AdminLibraryPage() {
           </div>
         </div>
       )}
+
+      <ImportPanel />
 
       <form
         action={async (fd: FormData) => {
