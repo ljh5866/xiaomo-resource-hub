@@ -106,6 +106,9 @@ export function upsertBook(input: {
     input.cover || "",
   );
 
+  // 整本替换：先清掉旧章节，避免重采时残留
+  run(`DELETE FROM lib_chapters WHERE aid = ?`, aid);
+
   input.chapters.forEach((c, i) => {
     const text = c.text || "";
     bytes += text.length;
