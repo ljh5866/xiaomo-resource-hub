@@ -1,0 +1,11 @@
+name = "wenku8-relay"
+main = "src/index.mjs"
+compatibility_date = "2025-01-01"
+
+# 免费版即可：10 万请求/天，出站不计费。
+# 绑定自定义域（relay.ttals.com）在 Cloudflare 控制台：
+#   Workers & Pages → wenku8-relay → Settings → Triggers → Custom Domains → Add
+# 或在 wrangler.toml 里加 routes（需要域名在同一账号）：
+# routes = [
+#   { pattern = "relay.ttals.com/*", zone_name = "ttals.com" }
+# ]
