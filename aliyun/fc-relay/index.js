@@ -84,6 +84,14 @@ const json = (res, obj, status = 200) =>
 
 exports.handler = async (req, resp, context) => {
   const method = (req.method || 'GET').toUpperCase();
+  // 可选：环境变量 RELAY_KEY 设置后，请求必须带 ?key=同一个值
+  const expected = process.env.RELAY_KEY;
+  if (expected) {
+    const url0 = new URL(req.url, 'https://fc.local');
+    if (url0.searchParams.get('key') !== expected) {
+      return json(resp, { ok: false, message: 'key 不匹配' }, 403);
+    }
+  }
   if (method === 'OPTIONS') return send(resp, 204, {}, '');
   if (method !== 'GET' && method !== 'HEAD') return json(resp, { ok: false, message: '只支持 GET' }, 405);
 
