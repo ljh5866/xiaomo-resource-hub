@@ -1,17 +1,8 @@
-// 阿里云函数计算（FC）中继：与 Cloudflare 版同一套接口，但跑在国内节点，
-// 出口能正常访问 wenku8（香港服务器被 403 时可走这里）。
-//
-// 触发方式：HTTP 触发器（GET），函数入口 index.handler
-// 运行时：Node.js 18 / 20
-//
+// 阿里云函数计算中继（兼容两种触发器形态）
+//   - 事件函数 + HTTP 触发器：handler(event, context) → {statusCode, headers, body(base64)}
+//   - Web 函数（HTTP 函数）：handler(req, resp) → 直接写响应
 // 路由：
-//   /health              → {ok:true}
-//   /sitemap             → 全站书目 XML
-//   /book/:aid           → 书籍页 HTML（GBK）
-//   /toc/:aid            → 目录页 HTML（GBK）
-//   /chapter/:aid/:cid   → 章节页 HTML（GBK）
-//   /txt/:aid?vid=all|N  → 整本/单卷 TXT（GBK）
-const http = require('node:http');
+//   /health · /sitemap · /book/:aid · /toc/:aid · /chapter/:aid/:cid · /txt/:aid?vid=all
 const https = require('node:https');
 
 const UP_WWW = 'https://www.wenku8.net';
@@ -19,10 +10,9 @@ const UP_DL = 'https://dl.wenku8.com';
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-const dirOf = (aid) => (Number(aid) < 1000 ? '0' : String(aid)[0]);
-const okAid = (a) => /^\d{1,8}$/.test(a);
+const dirOf = (a) => (Number(a) < 1000 ? '0' : String(a)[0]);
+const okAid = (a) => /^\d{1,8}$/.test(a || '');
 
-/** 取上游字节（不解码），带重试 */
 function fetchBuf(url, referer, redirects = 3) {
   return new Promise((resolve, reject) => {
     const req = https.get(
@@ -40,8 +30,7 @@ function fetchBuf(url, referer, redirects = 3) {
       (res) => {
         if ([301, 302, 307, 308].includes(res.statusCode) && res.headers.location && redirects > 0) {
           res.resume();
-          const next = new URL(res.headers.location, url).toString();
-          resolve(fetchBuf(next, referer, redirects - 1));
+          resolve(fetchBuf(new URL(res.headers.location, url).toString(), referer, redirects - 1));
           return;
         }
         const chunks = [];
@@ -70,69 +59,103 @@ async function fetchWithRetry(url, referer) {
   throw last;
 }
 
-function send(res, status, headers, body) {
-  res.writeHead(status, {
-    'access-control-allow-origin': '*',
-    'access-control-allow-methods': 'GET,HEAD,OPTIONS',
-    ...headers,
-  });
-  res.end(body);
-}
-
-const json = (res, obj, status = 200) =>
-  send(res, status, { 'content-type': 'application/json; charset=utf-8' }, JSON.stringify(obj));
-
-exports.handler = async (req, resp, context) => {
-  const method = (req.method || 'GET').toUpperCase();
-  // 可选：环境变量 RELAY_KEY 设置后，请求必须带 ?key=同一个值
-  const expected = process.env.RELAY_KEY;
-  if (expected) {
-    const url0 = new URL(req.url, 'https://fc.local');
-    if (url0.searchParams.get('key') !== expected) {
-      return json(resp, { ok: false, message: 'key 不匹配' }, 403);
-    }
-  }
-  if (method === 'OPTIONS') return send(resp, 204, {}, '');
-  if (method !== 'GET' && method !== 'HEAD') return json(resp, { ok: false, message: '只支持 GET' }, 405);
-
-  const url = new URL(req.url, 'https://fc.local');
-  const parts = url.pathname.replace(/^\/+/, '').split('/');
+/** 解析路由 → { contentType, loader } */
+function route(pathname, query) {
+  const parts = pathname.replace(/^\/+/, '').split('/');
   const [kind, a, b] = parts;
 
-  try {
-    if (kind === 'health' || kind === '') return json(resp, { ok: true, service: 'wenku8-fc-relay' });
-
-    if (kind === 'sitemap') {
-      const r = await fetchWithRetry(`${UP_WWW}/sitemap.xml`, `${UP_WWW}/`);
-      return send(resp, 200, { 'content-type': 'application/xml; charset=utf-8' }, r.buf);
-    }
-    if (kind === 'book') {
-      if (!okAid(a)) return json(resp, { ok: false, message: 'aid 不合法' }, 400);
-      const r = await fetchWithRetry(`${UP_WWW}/book/${a}.htm`, `${UP_WWW}/`);
-      return send(resp, 200, { 'content-type': 'text/html; charset=gbk' }, r.buf);
-    }
-    if (kind === 'toc') {
-      if (!okAid(a)) return json(resp, { ok: false, message: 'aid 不合法' }, 400);
-      const r = await fetchWithRetry(`${UP_WWW}/novel/${dirOf(a)}/${a}/index.htm`, `${UP_WWW}/book/${a}.htm`);
-      return send(resp, 200, { 'content-type': 'text/html; charset=gbk' }, r.buf);
-    }
-    if (kind === 'chapter') {
-      if (!okAid(a) || !okAid(b)) return json(resp, { ok: false, message: 'aid/cid 不合法' }, 400);
-      const r = await fetchWithRetry(
-        `${UP_WWW}/novel/${dirOf(a)}/${a}/${b}.htm`,
-        `${UP_WWW}/novel/${dirOf(a)}/${a}/index.htm`,
-      );
-      return send(resp, 200, { 'content-type': 'text/html; charset=gbk' }, r.buf);
-    }
-    if (kind === 'txt') {
-      if (!okAid(a)) return json(resp, { ok: false, message: 'aid 不合法' }, 400);
-      const vid = url.searchParams.get('vid') || 'all';
-      if (!/^(all|\d{1,8})$/.test(vid)) return json(resp, { ok: false, message: 'vid 不合法' }, 400);
-      const r = await fetchWithRetry(`${UP_DL}/packtxt.php?aid=${a}&vid=${vid}&type=gbk`, `${UP_WWW}/book/${a}.htm`);
-      return send(resp, 200, { 'content-type': 'text/plain; charset=gbk' }, r.buf);
-    }
-    return json(resp, { ok: false, message: '未知接口' }, 404);
-  } catch (e) {
-    return json(resp, { ok: false, message: `中继失败：${e.message}` }, 502);
+  if (!kind || kind === 'health') {
+    return { json: { ok: true, service: 'wenku8-fc-relay', time: new Date().toISOString() } };
   }
+  if (kind === 'sitemap') {
+    return {
+      contentType: 'application/xml; charset=utf-8',
+      load: () => fetchWithRetry(`${UP_WWW}/sitemap.xml`, `${UP_WWW}/`),
+    };
+  }
+  if (kind === 'book') {
+    if (!okAid(a)) return { status: 400, json: { ok: false, message: 'aid 不合法' } };
+    return {
+      contentType: 'text/html; charset=gbk',
+      load: () => fetchWithRetry(`${UP_WWW}/book/${a}.htm`, `${UP_WWW}/`),
+    };
+  }
+  if (kind === 'toc') {
+    if (!okAid(a)) return { status: 400, json: { ok: false, message: 'aid 不合法' } };
+    return {
+      contentType: 'text/html; charset=gbk',
+      load: () => fetchWithRetry(`${UP_WWW}/novel/${dirOf(a)}/${a}/index.htm`, `${UP_WWW}/book/${a}.htm`),
+    };
+  }
+  if (kind === 'chapter') {
+    if (!okAid(a) || !okAid(b)) return { status: 400, json: { ok: false, message: 'aid/cid 不合法' } };
+    return {
+      contentType: 'text/html; charset=gbk',
+      load: () =>
+        fetchWithRetry(`${UP_WWW}/novel/${dirOf(a)}/${a}/${b}.htm`, `${UP_WWW}/novel/${dirOf(a)}/${a}/index.htm`),
+    };
+  }
+  if (kind === 'txt') {
+    if (!okAid(a)) return { status: 400, json: { ok: false, message: 'aid 不合法' } };
+    const vid = (query && query.vid) || 'all';
+    if (!/^(all|\d{1,8})$/.test(vid)) return { status: 400, json: { ok: false, message: 'vid 不合法' } };
+    return {
+      contentType: 'text/plain; charset=gbk',
+      load: () => fetchWithRetry(`${UP_DL}/packtxt.php?aid=${a}&vid=${vid}&type=gbk`, `${UP_WWW}/book/${a}.htm`),
+    };
+  }
+  return { status: 404, json: { ok: false, message: '未知接口' } };
+}
+
+async function handle(urlStr) {
+  const url = new URL(urlStr, 'https://fc.local');
+  const expected = process.env.RELAY_KEY;
+  if (expected && url.searchParams.get('key') !== expected) {
+    return { statusCode: 403, body: 'key mismatch' };
+  }
+  const r = route(url.pathname, Object.fromEntries(url.searchParams.entries()));
+  if (r.json) {
+    return {
+      statusCode: r.status || 200,
+      headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' },
+      body: JSON.stringify(r.json),
+    };
+  }
+  try {
+    const up = await r.load();
+    return {
+      statusCode: 200,
+      headers: { 'content-type': r.contentType, 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=3600' },
+      body: up.buf.toString('base64'),
+      isBase64Encoded: true,
+    };
+  } catch (e) {
+    return {
+      statusCode: 502,
+      headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ ok: false, message: `中继失败：${e.message}` }),
+    };
+  }
+}
+
+/** 事件函数（HTTP 触发器）入口 */
+exports.handler = async (event, context) => {
+  // Web 函数形态：第二个参数是可写响应
+  if (context && typeof context.setHeader === 'function') {
+    const req = event;
+    const resp = context;
+    const out = await handle(req.url || '/');
+    resp.setHeader('content-type', out.headers ? out.headers['content-type'] : 'text/plain');
+    resp.setHeader('access-control-allow-origin', '*');
+    resp.statusCode = out.statusCode;
+    resp.end(out.isBase64Encoded ? Buffer.from(out.body, 'base64') : out.body);
+    return;
+  }
+
+  const origin = event.requestContext?.domainName
+    ? `https://${event.requestContext.domainName}`
+    : 'https://fc.local';
+  const path = event.rawPath || event.path || '/';
+  const qs = event.rawQueryString || (event.queryStringParameters ? new URLSearchParams(event.queryStringParameters).toString() : '');
+  return handle(`${origin}${path}${qs ? `?${qs}` : ''}`);
 };
