@@ -1,8 +1,0 @@
-{
-  "name": "wenku8-fc-relay",
-  "version": "1.0.0",
-  "private": true,
-  "type": "commonjs",
-  "description": "阿里云函数计算中继（wenku8 转发）",
-  "main": "index.js"
-}
