@@ -30,16 +30,6 @@ const api = {
     ipcRenderer.on('auth:expired', h);
     return () => ipcRenderer.removeListener('auth:expired', h);
   },
-  books: {
-    shelf: () => call('books:shelf'),
-    search: (q) => call('books:search', q),
-    add: (payload) => call('books:add', payload),
-    remove: (aid) => call('books:remove', aid),
-    book: (aid) => call('books:book', aid),
-    chapter: (aid, idx) => call('books:chapter', { aid, idx }),
-    configGet: () => call('books:config-get'),
-    configSet: (patch) => call('books:config-set', patch),
-  },
   reader: {
     open: (book) => call('reader:open', book),
     get: () => call('reader:get'),

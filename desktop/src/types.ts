@@ -203,16 +203,7 @@ declare global {
         list(): Promise<{ ok: boolean; total: number; items: FavoriteItem[] }>;
         toggle(id: number): Promise<{ ok: boolean; favorited: boolean; count: number }>;
       };
-      books: {
-        shelf(): Promise<{ aid: string; title: string; author: string; chapters: number; bytes: number; addedAt: number }[]>;
-        search(q: string): Promise<{ aid: string; title: string; author: string; chapters: number; bytes: number }[]>;
-        add(p: { aid: string; title?: string; author?: string }): Promise<{ aid: string; title: string; chapters: number; bytes: number }>;
-        remove(aid: string): Promise<boolean>;
-        book(aid: string): Promise<{ aid: string; title: string; author: string; chapters: { idx: number; title: string }[]; bytes: number }>;
-        chapter(aid: string, idx: number): Promise<{ idx: number; text: string }>;
-        configGet(): Promise<{ relay: string }>;
-        configSet(patch: { relay?: string }): Promise<{ relay: string }>;
-      };
+
       reader: {
         open(book: BookPayload): Promise<boolean>;
         get(): Promise<BookPayload | null>;

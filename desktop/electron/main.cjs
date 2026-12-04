@@ -18,7 +18,6 @@ const site = require('./site.cjs').site;
 const quark = require('./quark.cjs');
 const { Downloader } = require('./dl.cjs');
 const { update } = require('./update.cjs');
-const bookLib = require('./books/local.cjs');
 
 const PARTITION = 'persist:quark';
 const PROVIDERS = [
@@ -288,16 +287,7 @@ function registerIpc() {
   // —— 书库：轻小说书源（隐藏浏览器抓取 + 磁盘缓存） ——
 
   // —— 书源分派（当前只有 wenku8） —— //
-  const srcOf = () => bookLib;
-  ipcMain.handle('books:shelf', safe(async () => bookLib.shelf()));
-  ipcMain.handle('books:search', safe(async (q) => bookLib.search(q)));
-  ipcMain.handle('books:add', safe(async (p) => bookLib.add(p || {})));
-  ipcMain.handle('books:remove', safe(async (aid) => bookLib.remove(aid)));
-  ipcMain.handle('books:book', safe(async (aid) => bookLib.book(aid)));
-  ipcMain.handle('books:chapter', safe(async (p) => bookLib.chapter(p.aid, p.idx)));
-  ipcMain.handle('books:config-get', safe(async () => bookLib.getConfig()));
-  ipcMain.handle('books:config-set', safe(async (patch) => bookLib.setConfig(patch || {})));
-
+                  
   // —— 公告：公开接口，已读记录落本地 ——
   ipcMain.handle('ann:list', safe(async () => site.announcements()));
   ipcMain.handle(
@@ -623,11 +613,6 @@ app.whenReady().then(() => {
   if (process.env.BEATRICE_USERDATA) app.setPath('userData', process.env.BEATRICE_USERDATA);
   if (process.env.BEATRICE_SHOT) require('./selftest.cjs').seed(app.getPath('userData'));
   store.init(app.getPath('userData'));
-  try {
-    bookLib.init(app.getPath('userData'));
-  } catch (e) {
-    console.error('bookLib init failed', e);
-  }
   applyTheme(store.settings());
 
   downloader = new Downloader({

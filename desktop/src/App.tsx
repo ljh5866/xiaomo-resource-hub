@@ -291,7 +291,7 @@ export default function App() {
                 }}
               />
             )}
-            {page === 'books' && <BooksPage toast={toast} />}
+            {page === 'books' && <BooksPage />}
             {page === 'work' && (
               <WorkPage
                 tab={workTab}

@@ -1,0 +1,74 @@
+{
+  "name": "beatrice-resource",
+  "productName": "碧翠丝资源",
+  "private": true,
+  "version": "0.1.1",
+  "description": "碧翠丝资源 · 网盘解析与高速下载",
+  "main": "electron/main.cjs",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "start": "electron .",
+    "app": "pnpm build && electron .",
+    "icon": "node scripts/make-icon.mjs",
+    "dist": "pnpm build && electron-builder --win nsis && node scripts/set-exe-icon.mjs release/win-unpacked/BeatriceResource.exe",
+    "pack": "pnpm build && electron-builder --dir --win && node scripts/set-exe-icon.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.548.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
+    "resedit": "^3.1.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild"
+    ]
+  },
+  "build": {
+    "appId": "com.beatrice.resource",
+    "productName": "碧翠丝资源",
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "dist/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "forceCodeSigning": false,
+      "executableName": "BeatriceResource"
+    },
+    "artifactName": "beatrice-resource-${version}-${arch}.${ext}",
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "碧翠丝资源",
+      "artifactName": "beatrice-resource-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}
