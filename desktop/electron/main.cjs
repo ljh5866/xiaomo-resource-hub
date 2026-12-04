@@ -18,7 +18,6 @@ const site = require('./site.cjs').site;
 const quark = require('./quark.cjs');
 const { Downloader } = require('./dl.cjs');
 const { update } = require('./update.cjs');
-const booksWk8 = require('./books/wenku8.cjs');
 const bookLib = require('./books/local.cjs');
 
 const PARTITION = 'persist:quark';
@@ -624,7 +623,11 @@ app.whenReady().then(() => {
   if (process.env.BEATRICE_USERDATA) app.setPath('userData', process.env.BEATRICE_USERDATA);
   if (process.env.BEATRICE_SHOT) require('./selftest.cjs').seed(app.getPath('userData'));
   store.init(app.getPath('userData'));
-  booksWk8.init(app.getPath('userData'));
+  try {
+    bookLib.init(app.getPath('userData'));
+  } catch (e) {
+    console.error('bookLib init failed', e);
+  }
   applyTheme(store.settings());
 
   downloader = new Downloader({
