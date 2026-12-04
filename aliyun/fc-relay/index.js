@@ -57,12 +57,33 @@ async function fetchWithRetry(url, referer) {
 }
 
 /** 从各种事件形态里抠出 path + query */
+function normalizeEvent(event) {
+  if (!event) return {};
+  if (typeof event === 'string') {
+    try {
+      return JSON.parse(event);
+    } catch {
+      return {};
+    }
+  }
+  if (Buffer.isBuffer(event)) {
+    try {
+      return JSON.parse(event.toString('utf8'));
+    } catch {
+      return {};
+    }
+  }
+  return event;
+}
+
 function extract(event, req) {
-  const ev = event || {};
+  const ev = normalizeEvent(event);
   let path = ev.rawPath || ev.path || ev.url || '';
   let qs = ev.rawQueryString || '';
   const rc = ev.requestContext || {};
   if (!path) path = rc.http?.path || rc.path || '';
+  if (!path && ev.headers) path = ev.headers[':path'] || ev.headers['x-forwarded-uri'] || '';
+  if (!path && rc.requestPath) path = rc.requestPath;
   if (!qs && rc.http?.queryString) qs = rc.http.queryString;
   if (!qs && ev.queryStringParameters) qs = new URLSearchParams(ev.queryStringParameters).toString();
   if (!qs && ev.queryParameters) qs = new URLSearchParams(ev.queryParameters).toString();
@@ -84,7 +105,23 @@ function route(pathname, query) {
   const [kind, a, b] = parts;
 
   if (!kind || kind === 'health') {
-    return { json: { ok: true, service: 'wenku8-fc-relay', path: pathname, time: new Date().toISOString() } };
+    const ev = normalizeEvent(globalThis.__lastEvent);
+    let sample = '';
+    try {
+      sample = JSON.stringify(ev).slice(0, 400);
+    } catch {
+      sample = String(ev).slice(0, 400);
+    }
+    return {
+      json: {
+        ok: true,
+        service: 'wenku8-fc-relay',
+        path: pathname,
+        keys: ev && typeof ev === 'object' ? Object.keys(ev) : [],
+        sample,
+        time: new Date().toISOString(),
+      },
+    };
   }
   if (kind === 'sitemap') {
     return { contentType: 'application/xml; charset=utf-8', load: () => fetchWithRetry(`${UP_WWW}/sitemap.xml`, `${UP_WWW}/`) };
@@ -150,6 +187,7 @@ async function handle(path, qs) {
 }
 
 exports.handler = async (event, context) => {
+  globalThis.__lastEvent = event;
   // Web 函数形态：context 是可写响应
   if (context && typeof context.setHeader === 'function') {
     const out = await handle(extract(event, event).path, extract(event, event).qs);
