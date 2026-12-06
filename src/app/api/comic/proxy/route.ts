@@ -37,7 +37,12 @@ export async function GET(req: Request) {
       headers: {
         "user-agent": UA,
         referer: "https://www.copy4000.com/",
+        origin: "https://www.copy4000.com",
         accept: "*/*",
+        // 拷贝漫画的接口靠这三个头区分客户端；缺了会返回 total:0（踩过）
+        platform: "3",
+        region: "1",
+        version: "3.0.0",
       },
       signal: ctrl.signal,
       redirect: "follow",
