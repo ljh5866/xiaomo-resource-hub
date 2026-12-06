@@ -1,20 +1,38 @@
-import { desktopUser, unauthorized } from "@/lib/desktop/auth";
+import { clientIp } from "@/lib/desktop/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * 漫画中转：桌面端在香港/外网才能访问拷贝漫画，没有本地代理时由本站服务器代取。
- * 只放行拷贝漫画相关域名，避免变成开放代理；需要桌面端 Bearer token。
+ * 漫画中转：拷贝漫画只对香港/外网开放，没有代理的用户由本站服务器代取。
+ * 公开访问（不要求登录），但有三道闸：域名白名单、按 IP 限速、只允许 GET。
  */
 const HOST_ALLOW = [/(^|\.)copy4000\.com$/i, /(^|\.)mangafunb\.fun$/i, /(^|\.)acimg\.cn$/i];
 
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+/** 每 IP 每分钟最多 120 次（一页 40 封面 + 章节页，正常阅读够用） */
+const LIMIT = 120;
+const WINDOW = 60_000;
+const hits = new Map<string, { n: number; reset: number }>();
+
+function allow(ip: string) {
+  const now = Date.now();
+  const cur = hits.get(ip);
+  if (!cur || now > cur.reset) {
+    hits.set(ip, { n: 1, reset: now + WINDOW });
+    if (hits.size > 5000) hits.clear();
+    return true;
+  }
+  cur.n += 1;
+  return cur.n <= LIMIT;
+}
+
 export async function GET(req: Request) {
-  const user = desktopUser(req);
-  if (!user) return unauthorized();
+  if (!allow(clientIp(req))) {
+    return new Response("rate limited", { status: 429, headers: { "retry-after": "30" } });
+  }
 
   const raw = new URL(req.url).searchParams.get("u") || "";
   let target: URL;
