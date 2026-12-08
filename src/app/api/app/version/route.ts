@@ -33,6 +33,7 @@ function parseNotes(raw: string | null | undefined): string[] {
 export async function GET() {
   let latest = "";
   let notes: string[] = [];
+  let fromDb = false;
   let sizeLabel: string = site.app.sizeLabel;
   let githubUrl: string = site.app.githubUrl;
   let min: string = site.app.minVersion;
@@ -44,6 +45,7 @@ export async function GET() {
        ORDER BY is_latest DESC, created_at DESC LIMIT 1`,
     );
     if (rel) {
+      fromDb = true;
       latest = rel.version;
       notes = parseNotes(rel.notes);
       if (rel.size_label) sizeLabel = rel.size_label;
@@ -86,7 +88,7 @@ export async function GET() {
       sizeLabel,
       platform: site.app.platform,
       urls: { server: "/api/app/download", github: githubUrl },
-      source: "db",
+      source: fromDb ? "db" : "code",
     },
     { headers: { "cache-control": "public, max-age=60" } },
   );

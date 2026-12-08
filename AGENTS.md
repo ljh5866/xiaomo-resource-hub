@@ -11,6 +11,10 @@
 仓库 `github.com/ljh5866/xiaomo-resource-hub`（**public**，所以仓库内不写任何密钥）。
 四个分类：软件工具 `software`、热门游戏 `games`、游戏 MODS `mods`、GitHub 开源项目 `opensource`。
 
+> **2026-11-29 起前台已改成"桌面端下载页"**：`ttals.com` 只剩 `/`、`/about`、登录与 API，
+> `/c/*`、`/r/*`、`/parse/*`、`/search`、`/me*`、`/favorites`、`/submit` 等页面全部删除；
+> 内容只从桌面端「资源库」（`/api/desktop/resources`）看。后台 `admin.ttals.com` 不变。
+
 **同一个仓库里还有一个产品**：`desktop/` = **碧翠丝资源**（Windows 桌面端网盘解析/下载器）。
 **账号与收藏与网站互通**（网站新增 `/api/desktop/*`，Bearer token，复用 `users`/`favorites` 表），
 其余自理：不读网站数据库、不调其它网站 API。改桌面端不影响网站部署，改网站要重新部署才会让新接口上线。
@@ -93,9 +97,10 @@ cd /var/www/xiaomo && sudo bash deploy/deploy.sh 2>&1 | tee /tmp/deploy.log | ta
   `fail_count ≥ 3` 判 invalid；≥3 条未处理举报自动降权；IP 只存哈希。
 - **一个资源只能有一条 `is_primary=1` 的链接**（列表查询用单行子查询取主链接，导入新链接前要把旧 primary 清零）。
 
-## 5.1 站内网盘解析（网站自有能力，别和桌面端搞混）
+## 5.1 站内网盘解析（前端入口已下线，别照着老文档找页面）
 
-- 入口：详情页每条夸克/百度/UC/迅雷链接的「站内解析」→ `/parse/{linkId}`（必须登录；只认 `published`；`noindex`）。
+- **页面已随 11-29 的前台改造删除**（`/parse/{linkId}` 不存在了）；`/api/pan/*` 与 `extension/` 仍在，
+  桌面端解析走自己的 `electron/quark.cjs`，两者互不影响。
 - 只放行 **夸克**（`providerReady()`）；百度/UC/迅雷只有 URL 解析和「开发中」占位。
 - 登录态：`user_pan_credentials` 存 AES-256-GCM（HKDF 自 `AUTH_SECRET`）加密的 cookie；
   唯一可行的获取方式是 **`extension/` 里的 MV3 扩展**一键读取 httpOnly 的 `__pus`（`POST /api/pan/bind`）。
@@ -114,11 +119,108 @@ cd /var/www/xiaomo && sudo bash deploy/deploy.sh 2>&1 | tee /tmp/deploy.log | ta
   **`resource`（GET 详情 + 网盘链接，`?slug=`，公开可读）**。
 - 首页已改成**桌面端下载页**（`src/app/(front)/page.tsx` + `site.app` 文案块），
   下载入口 `GET /api/app/download` 会流式返回服务器 `data/downloads/` 里最新的 `.exe|.zip`。
-  **安装包不进 git、不放 public**：本机 `desktop/release/碧翠丝资源-v0.1.0-win64.zip`（约 114 MB，
-  electron-builder 的 NSIS 需要联网下 nsis-3.x，本机代理坏掉时打不出来，所以走免安装 zip），
-  用 `scp` 传到服务器 `data/downloads/` 即可，`deploy.sh` 会 `mkdir -p data/downloads`。
+  **安装包不进 git、不放 public**：用 `pnpm dist` 出 NSIS（`desktop/release/beatrice-resource-Setup-x.y.z.exe`），
+  `scp` 传到服务器 `data/downloads/` 即可（`deploy.sh` 会 `mkdir -p data/downloads`）。
+  页面文案里的版本号/包大小要跟实际包一致，否则用户下到旧包。
 - **不返回任何 CORS 头**：只有非浏览器客户端带 Bearer 能用，网页 JS 拿不到（CSRF 面为 0）。
 - 桌面端默认站点 `https://ttals.com`，可在「设置 → 站点地址」改；本地联调用 `BEATRICE_SITE=http://127.0.0.1:3100`。
+
+## 5.3 桌面端书库（轻小说：在线书源 + 书目索引，本地书架已删）
+
+- **只有一个模式：在线书源**。本地书架（随包整本书 + 导入作品号）在 2026-12-05 删除，
+  `desktop/books/` 不再随包，`extraResources` 改成 `catalog/`。
+- **书目索引**：`desktop/catalog/catalog.json`（构建期 `scripts/build-catalog.mjs` 从 sitemap 逐本抓书页，
+  只存 `id/title/author/tags/category/status/updated/cover/intro`，约 0.8 KB/本）。
+  客户端 `source.catalog()` 合并三路：内置索引 + `cache/linovelib/book-*.json`（打开过的书）+ `catalog-extra.json`（客户端补的）。
+  **标签筛选 / 搜索 / 排序全在渲染层对索引做，0 请求**；封面懒加载。
+- **「补书目」按钮**：`bs:grow(30)` 继续抓 30 本书页（约 50 秒）写进 `catalog-extra.json`，重开即生效。
+- **正文**：`bs:meta`（书页+目录 2 请求并行，缓存 24 小时）→ `bs:chapter`（1 请求/章，永久缓存）+ 预取后两章；
+  进度键 `ln:<id>`。插图页（标题以「插图」开头或正文过短）阅读器自动跳过，最多 3 章。
+- **搜索**：本地索引即时；不够用时点「源站搜索」，`/S6/` 要 4 位图形验证码（主进程带 cookie 取图，用户输一次，
+  30 分钟免验证）。
+- 缓存目录 `%APPDATA%/碧翠丝资源/cache/linovelib/`：`home.json`(10 分钟) / `book-<id>.json`(24 小时) / `ch/<id>/<cid>.txt`(永久) / `catalog-extra.json`。
+- 验收：`BEATRICE_SHOT_BOOKS=<dir> electron .` 跑 `electron/shot-books.cjs`，出 `01-catalog / 02-tag / 03-detail / 04-reader` + `summary.json`。
+- **国产小说分区（wodushu.com，2026-12-05）**：同构第二源。`catalog/cn.json`（`scripts/build-cn-catalog.mjs` 抓 8 类 × 连载/完结 列表页，
+  1015 页 / 19 分钟得 **29994 本**）+ `electron/wodushu.cjs`（列表/详情/目录分页/正文/缓存）+ `cn:*` IPC +
+  `src/pages/CnBooks.tsx`。阅读器 `source:'wodushu'`：目录分页自动续页、进度键 `cn:<id>`。
+  **deqixss 正文 21–30 s 且 JS 注入反爬，只作离线备份候选**。
+- **书库收藏（0.3.0）**：本地收藏，两个源共用一套。存在 `store.json` 的 `favs`（key = `ln:<id>` / `cn:<id>`，
+  存 `source/id/title/author/cover/cat/at`），IPC 是 **`bookFav:list` / `bookFav:toggle`**——
+  **不要用 `fav:*`**：那两个通道是站点资源收藏（`site.favorites/toggleFavorite`），占用会互相覆盖（已踩）。
+  界面：卡片右上角星标（hover 显现）、详情页「收藏/已收藏」、第三个页签「收藏 N」列表（继续阅读 / 取消收藏），
+  以及**「我的 → 收藏」里的两个子分页**（0.3.2）：`资源收藏 N`（和网站同步）/ `书库收藏 N`（本地），
+  一次只显示一页，右上「刷新」同时重读两边；页签角标 = 两者数量之和。
+- 已知边界：只取文字（插图跳过）、无书签/全文搜索、源站 403/限流时在线不可用。
+
+## 5.4 桌面端漫画（拷贝漫画原生 + MangaDex，0.6.0）
+
+- **已删**：腾讯动漫内嵌（`ComicWeb.tsx` 删除）、webview 方案；「去源站」外链也早删了 —— 全程留在软件内。
+- **主源：拷贝漫画 copy4000（原生适配器）** —— `electron/copy4000.cjs`
+  - 列表/搜索走 `api.copy4000.com/api/v3`（头 `platform/region/version`），实测 **共 56792 部**；
+    详情/章节 API 游客态为空时退 HTML `/comic/{path_word}`；阅读页 `/comic/{path}/chapter/{id}` 取 `<img>`。
+  - **网络三档**：本地代理 > **本站服务器中转** > 直连。
+    中转路由 `src/app/api/comic/proxy/route.ts`（网站侧）：需要桌面 Bearer token，主机白名单
+    `*.copy4000.com / *.mangafunb.fun / *.acimg.cn`，20 s 超时，透传 content-type。
+    桌面端 `comicFetch()`：有代理走 `session.setProxy`；否则若开了中转且已登录，请求 `${siteBase}/api/comic/proxy?u=`；
+    **中转响应必须带 `x-relay-from` 头才认**（否则视为该站未部署该接口，自动回落直连）。
+    图片走直连（图床 CDN 国内可达），**中转只承担被地区限制的站点 HTML/接口**，省服务器带宽。
+  - 「网络」面板里可勾「经服务器中转（无需本地代理）」，落 `store.comicRelay`（默认 true）。
+  - 「账号」按钮可填源站 Token（`store.copyToken` → `Authorization: Token`），用于拿章节。
+  - 章节按「第 N 話」数字升序；封面直连优先、失败退 `bimg://`（带 Referer）。
+- **副源：MangaDex（API）** —— `electron/mangadex.cjs`；UA 必须非浏览器（否则 302 bot challenge），
+  封面走 `bimg://` 代理；`availableTranslatedLanguage[]=zh` 实测 774 部，阅读器 34 页。
+- **IPC**：`manga:list|search|detail|chapters|pages`（MangaDex）、`c4:list|search|detail|chapters|pages|proxy|token`（拷贝）。
+- **实测（0.6.0 打包版）**：copy4000 列表 40 卡 / 56792 部 / 无报错；MangaDex 40 卡 / 10 章。
+  **本机 IP 不在香港/外网，copy4000 的详情/章节/图片没有端到端验证** —— 需要在用户网络 + 代理下复测。
+
+## 5.5 发版流程（每次上架都照这个走）
+
+**铁律（2026-12-08 用户明确要求）**：**不要自作主张升版本号、不要主动 `pnpm dist` 出包**。
+平时只改代码 + 自检（`tsc --noEmit`、`vite build`）；**用户说「上包 / 发版」时才** bump 版本、`pnpm dist`、给后台字段。
+否则会出现「一天好几个版本」，用户明确反对。
+
+**约定**：每发一个版本，**桌面端安装包 + admin 后台「版本」记录必须同步上架**；
+后台那些字段由**用户本人填**，我负责给出准确数值（版本号、体积、更新说明、最低版本）。
+
+1. 改代码 → `cd desktop && pnpm.cmd exec tsc --noEmit && pnpm.cmd exec vite build`
+2. 改版本号（`desktop/package.json` 的 `version`，语义化；首个公开版 = `1.0.0`）
+3. 打包：`pnpm.cmd dist`（产物 `desktop/release/beatrice-resource-Setup-<ver>.exe`）
+4. **生成后台要填的内容**：`cd desktop && node scripts/release-info.mjs`（有更新说明文件就加 `--notes notes.txt`）
+5. 用户上传安装包：
+   `scp "D:\小莫资源站\desktop\release\beatrice-resource-Setup-<ver>.exe" admin@43.103.48.5:/var/www/xiaomo/data/downloads/`
+6. 用户在 `admin.ttals.com` →「版本」→ 填版本号 / 更新说明 / 体积文案 / **GitHub 地址留空** → 保存 → **「设为最新」**；
+   「更新策略」里的最低支持版本按需（要强制更新就填当前版本）
+7. 用户部署网站（版本号兜底值在 `src/content/site.ts`）：
+   `cd /var/www/xiaomo && sudo bash deploy/deploy.sh 2>&1 | tee /tmp/deploy.log | tail -25`
+8. 验证：`curl -s https://ttals.com/api/app/version`（`latest` 为新版本）+
+   `curl -sI https://ttals.com/api/app/download`（`content-length` = 本地 exe 字节数）
+
+**两个数据源**：后台「版本」写库（`source:"db"`，客户端读这里）> `src/content/site.ts` 默认值（无记录时兜底）。
+**未经用户审核不得改 `site.ts` 的 version / sizeLabel / releaseNotes**：那是「已发布」的兜底值，
+新版本一律等用户在后台保存并「设为最新」后才算上架（用户 2026-12-08 明确要求过这道审核）。
+**GitHub 下载通道已下线**：`githubUrl`/`mirrorUrl` 均为空，首页不渲染 GitHub 按钮，客户端 `update.cjs` 只认 `urls.server`。
+
+## 5.6 频道模块（社区 + 单公共群聊，2026-12-08）
+
+- 需求文档：会话里给的 `频道模块需求文档.md`；实现记录见 `docs/36-频道模块.md`。
+- **只做桌面端**（网站仍是下载页，只提供 API）。左侧一级入口「频道」。
+  `Channel.tsx` 的 `COMMUNITY_ENABLED` 当前为 `false`：**只显示群聊**（QQ 群风格，右侧成员面板、日期分隔、左右气泡），
+  社区代码保留、界面隐藏；改回 `true` 即恢复双 Tab。
+- **实时用 SSE，不引入 WebSocket 进程**：`GET /api/channel/stream`，`Last-Event-ID` 当游标补拉，
+  15s 心跳，客户端指数退避重连（`desktop/electron/channel.cjs`）。服务端 1s 轮询 SQLite 推新消息。
+- 表：`channel_posts` / `channel_post_likes` / `channel_comments` / `channel_messages` / `channel_members` /
+  `channel_group`（迁移 `017_channel.sql`）+ `users.is_official`。
+  **`channel_messages.id` 自增即顺序号**；点赞靠 `(post_id,user_id)` 主键去重；删除一律软删。
+- 鉴权 `src/lib/channel/viewer.ts` 的 `resolveViewer()`：**先 Bearer（桌面端）再 NextAuth 会话**，
+  未登录可读列表、写操作 401。以后所有「双端共用」的 API 都照这个模式。
+- 敏感词在 `src/lib/channel/sensitive.ts`，词库外置 `data/sensitive.txt`（一行一个，60s 缓存），
+  命中阻断并回显命中词，不落库用户内容。
+- 容量口径按 **300–500 在线 / 20 msg·s⁻¹** 设计（原文档「1 万在线」在 2C2G + SQLite 上不现实）。
+- **表情包 / 图片消息（2026-12-08 加）**：`POST /api/channel/upload`（multipart，PNG/JPG/GIF/WebP ≤ 2 MB，
+  MIME 白名单 + 文件头魔数双校验），存 `data/uploads/channel/<yyyyMM>/`，`/files` 直接可读；
+  消息用 `type='image'` + `payload={url,w,h}`（url 只收 `/files/channel/...` 或 https）。
+  桌面端：「表情」按钮选图 + **Ctrl+V 粘贴剪贴板图片**，气泡缩略 ≤240px，点击全屏预览。
+- 尚未做：后台审核 UI（删帖/置顶/禁言接口已有）、举报入口、视频/文件消息（仅预留 `type/payload`）。
 
 ## 6. 关键文件
 
@@ -130,7 +232,8 @@ cd /var/www/xiaomo && sudo bash deploy/deploy.sh 2>&1 | tee /tmp/deploy.log | ta
 · `scripts/verify-all.mjs`（typecheck → 单测 → build → 临时 3101 端口 e2e → smoke → perf → 视口 → 后台审计）
 · `scripts/audit-prod.mjs`（线上 36 项体检）· `docs/00`…`docs/32`（设计与实现记录）
 · `desktop/`（碧翠丝资源桌面端：`electron/main.cjs` 生命周期与 IPC · `electron/site.cjs` 站点账号/收藏客户端 ·
-  `electron/quark.cjs` 夸克接口 · `electron/dl.cjs` 分片下载引擎 · `electron/selftest.cjs` 无人值守自检 · `src/` React 界面）
+  `electron/quark.cjs` 夸克接口 · `electron/dl.cjs` 分片下载引擎 · `electron/selftest.cjs` 无人值守自检 ·
+  `src/ErrorBoundary.tsx` 全局错误边界 · `src/` React 界面）
 · `src/lib/desktop/{token,auth}.ts` + `src/app/api/desktop/*`（桌面端 Bearer 令牌与账号/收藏接口）
 
 ## 7. 已经踩过的坑（别再踩）
@@ -147,6 +250,8 @@ cd /var/www/xiaomo && sudo bash deploy/deploy.sh 2>&1 | tee /tmp/deploy.log | ta
    `@'...'@ | Out-File -Encoding UTF8 x.mjs` 写脚本再跑。
    **改中文文件绝不能用 PowerShell 的 `ReadAllText/WriteAllText`、`-replace | Set-Content`**（会写坏 UTF-8，
    实测三次；最后一次把 `desktop/electron/main.cjs` 整份中文写废，只能重写文件）。只能用 `edit` / `write` 工具。
+   **同一个坑的第二种表现**：`Set-Content` 给 `package.json` 加了 UTF-8 BOM，Vite 读 PostCSS 配置时
+   `JSON.parse` 直接报 `Unexpected token '\uFEFF'`，`vite build` 失败 → 只能改用 `node -e "fs.writeFileSync(...,s.slice(1))"` 去掉 BOM。
 10. **夸克直链只能服务端中转**：CDN 签名绑定 `content-disposition` / `x-oss-traffic-limit` 等请求头，
     原样丢给浏览器/IDM 必 `412` 或 `SignatureDoesNotMatch`。
 11. 夸克错误码：`31001 require login [guest]` = 没带登录态；`23018 download file size limit` = 游客/非会员
@@ -182,6 +287,12 @@ cd /var/www/xiaomo && sudo bash deploy/deploy.sh 2>&1 | tee /tmp/deploy.log | ta
     → 夸克按「每条请求」限速，并发越多越快，但 2048 会触发反压，所以界面封顶 1024、默认 512。
     续传用 1 MB 分片 + `<文件名>.part.json` 位图 + 工作队列；**重试/续传必须复用 `task.file`**，
     否则 `uniquePath` 换个名字，侧车对不上就又从头下（踩过）。
+22. **`preload` 少一个方法 = 整个界面白屏**（0.3.3 修）：资源库切分类调用 `window.beatrice.res.tags(...)`，
+    而 `electron/preload.cjs` 的 `res` 只有 `list`/`detail`（主进程其实有 `res:tags` 却没转发），
+    `useEffect` 里同步抛 `TypeError: res.tags is not a function` → React 卸载整棵树 → 纯白窗口。
+    修法：补 `res.tags`，并在调用处判 `typeof api.tags === 'function'`；
+    同时加了全局 **`src/ErrorBoundary.tsx`**（App 与阅读器都包住），任何渲染/副作用异常都显示错误文本 + 「重新加载」，不再白屏。
+    以后加 IPC 必须 preload / types / main 三处对齐，`tsc` 抓不到 preload 侧漏项。
 
 ## 8. 还没收口的债
 

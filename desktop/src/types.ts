@@ -55,22 +55,195 @@ export type Share = {
   title: string | null;
 };
 
-export type BookPayload = {
+/** 书目索引里的一本书（只含元数据，正文点开才取） */
+export type CatalogBook = {
   id: string;
   title: string;
   author: string;
-  coverTint: string;
-  /** 网络封面（书源）；为空时用 coverTint 渐变色块 */
-  cover?: string;
   tags: string[];
-  meta: string[];
-  intro: string;
+  category: string;
+  status: string;
   updated: string;
-  chapters: { title: string; text: string }[];
-  /** 有书源时：详情 / 目录 / 正文都按 sourceId + aid 现取 */
-  sourceId?: 'wenku8';
-  aid?: string;
+  cover: string;
+  intro: string;
+  origin?: string;
 };
+
+export type Catalog = {
+  total: number;
+  books: CatalogBook[];
+  tags: { name: string; count: number }[];
+};
+
+export type BookChapter = {
+  index: number;
+  total: number;
+  title: string;
+  text: string;
+  chars: number;
+};
+
+export type ReaderPayload = {
+  id: string;
+  title: string;
+  chapter?: number;
+  /** 书源：'linovelib' 轻小说 / 'wodushu' 国产 */
+  source?: 'linovelib' | 'wodushu';
+};
+
+/** 国产小说（wodushu） */
+export type CnBook = {
+  id: string;
+  source: 'wodushu';
+  title: string;
+  author: string;
+  category: string;
+  status: string;
+  cover: string;
+  intro: string;
+  chapters: { cid: string; title: string }[];
+  pageCount: number;
+  cached?: boolean;
+};
+
+/** 频道 · 帖子 */
+export type ChAuthor = { id: number; name: string; avatarUrl: string | null; official: boolean };
+export type ChPost = {
+  id: number;
+  title: string | null;
+  content: string;
+  coverUrl: string | null;
+  isTop: boolean;
+  likeCount: number;
+  commentCount: number;
+  createdAt: number;
+  author: ChAuthor;
+  liked: boolean;
+};
+export type ChComment = { id?: number; content: string; createdAt: number; author: ChAuthor };
+export type ChMessage = {
+  id: number;
+  type: string;
+  content: string;
+  payload: unknown;
+  createdAt: number;
+  sender: ChAuthor;
+};
+export type ChGroup = {
+  group: { id: string; name: string; notice: string; memberCount: number };
+  members: { id: number; name: string; avatarUrl: string | null; official: boolean; mutedUntil: number | null }[];
+  me: { id: number; name: string; official: boolean; mutedMs: number } | null;
+};
+
+/** 书库收藏（本地） */export type FavBook = {
+  key: string;
+  source: 'linovelib' | 'wodushu';
+  id: string;
+  title: string;
+  author: string;
+  cover: string;
+  cat: string;
+  at: number;
+};
+
+/** 漫画（MangaDex） */
+export type MangaItem = {
+  id: string;
+  source: 'mangadex';
+  title: string;
+  alt?: string;
+  cover: string;
+  author: string;
+  status: string;
+  year: number;
+  updated: string;
+  tags: string[];
+};
+
+export type MangaChapter = {
+  id: string;
+  title: string;
+  chapter: string;
+  volume: string;
+  pages: number;
+  group?: string;
+};
+
+export type MangaDetail = MangaItem & {
+  desc: string;
+  chapterCount: number;
+  chapters: MangaChapter[];
+};
+
+/** 拷贝漫画（copy4000） */
+export type C4Item = {
+  id: string;
+  source: 'copy4000';
+  title: string;
+  cover: string;
+  author: string;
+  updated: string;
+  popular: number;
+  tag: string;
+};
+
+export type C4Chapter = { id: string; title: string };
+
+export type C4Detail = {
+  id: string;
+  source: 'copy4000';
+  title: string;
+  cover: string;
+  author: string;
+  desc: string;
+  status: string;
+  chapters: C4Chapter[];
+  blocked: boolean;
+};
+
+export type CnCatalog = {
+  total: number;
+  books: {
+    id: string;
+    title: string;
+    author: string;
+    tags: string[];
+    category: string;
+    status: string;
+    cover: string;
+    intro: string;
+  }[];
+  tags: { name: string; count: number }[];
+  cats: { slug: string; name: string }[];
+};
+
+export type OnlineBook = {
+  id: string;
+  source: 'linovelib';
+  title: string;
+  author: string;
+  tags: string[];
+  category: string;
+  status: string;
+  updated: string;
+  intro: string;
+  cover: string;
+  chapters: { index: number; cid: string; title: string; vol: string }[];
+  cached?: boolean;
+  catalogError?: boolean;
+};
+
+export type OnlineSearch = {
+  needCode?: boolean;
+  bad?: boolean;
+  keyword?: string;
+  challenge?: string;
+  captchaUrl?: string;
+  results?: { id: string; title: string; cover: string; author?: string }[];
+  cached?: boolean;
+};
+
+export type BookProgress = { chapter: number; ratio: number; at: number };
 
 export type Announcement = {
   id: number;
@@ -205,12 +378,101 @@ declare global {
       };
 
       reader: {
-        open(book: BookPayload): Promise<boolean>;
-        get(): Promise<BookPayload | null>;
+        open(book: ReaderPayload): Promise<boolean>;
+        get(): Promise<ReaderPayload | null>;
         close(): Promise<boolean>;
         win(action: 'minimize' | 'maximize' | 'close'): Promise<boolean>;
         resize(p: { preset?: 's' | 'm' | 'l' | 'xl'; w?: number; h?: number }): Promise<boolean>;
+        drag(): Promise<boolean>;
+        dragStart(): Promise<boolean>;
+        dragEnd(): Promise<boolean>;
         onReload(cb: () => void): () => void;
+      };
+      books: {
+        progress(id: string): Promise<BookProgress | null>;
+        setProgress(id: string, index: number, ratio: number): Promise<BookProgress>;
+      };
+      bs: {
+        catalog(): Promise<Catalog>;
+        grow(n?: number): Promise<{ added: number; total: number }>;
+        home(force?: boolean): Promise<{ at: number; featured: { id: string; title: string; cover: string }[]; items: { id: string; title: string; cover: string }[]; cached: boolean }>;
+        meta(id: string, force?: boolean): Promise<OnlineBook>;
+        chapter(id: string, cid: string): Promise<{ text: string; cached: boolean }>;
+        prefetch(id: string, cids: string[]): Promise<{ fetched: number }>;
+        search(q: string): Promise<OnlineSearch>;
+        searchCode(q: string, challenge: string, code: string): Promise<OnlineSearch>;
+        captcha(url: string): Promise<string>;
+        stats(): Promise<{ chapters: number; bytes: number }>;
+      };
+      cn: {
+        catalog(): Promise<CnCatalog>;
+        meta(id: string): Promise<CnBook>;
+        toc(id: string, page: number): Promise<{ page: number; pageCount: number; chapters: { cid: string; title: string }[]; title?: string }>;
+        chapter(id: string, cid: string): Promise<{ text: string; cached: boolean }>;
+        prefetch(id: string, cids: string[]): Promise<{ fetched: number }>;
+        stats(): Promise<{ chapters: number; bytes: number }>;
+        cover(id: string): Promise<string>;
+      };
+      mangaFav: {
+        list(): Promise<{ key: string; source: 'mdx' | 'pill'; id: string; title: string; cover: string; at: number }[]>;
+        toggle(key: string, item: { source: 'mdx' | 'pill'; id: string; title: string; cover: string }): Promise<{ fav: boolean; list: unknown[] }>;
+      };
+      bookFav: {
+        list(): Promise<FavBook[]>;
+        toggle(key: string, book?: Partial<FavBook>): Promise<{ fav: boolean; list: FavBook[] }>;
+      };
+      ch: {
+        posts(p?: { sort?: 'latest' | 'official'; cursor?: number }): Promise<{ items: ChPost[]; nextCursor: number | null; sort: string }>;
+        create(p: { title?: string; content: string }): Promise<{ post: ChPost }>;
+        post(id: number): Promise<{ post: ChPost; comments: ChComment[] }>;
+        like(id: number): Promise<{ liked: boolean; post: ChPost }>;
+        comments(id: number): Promise<{ items: ChComment[] }>;
+        comment(id: number, content: string): Promise<{ comment: ChComment }>;
+        remove(id: number): Promise<{ ok: boolean }>;
+        group(): Promise<ChGroup>;
+        messages(p?: { before?: number; limit?: number }): Promise<{ items: ChMessage[] }>;
+        send(content: string): Promise<{ item: ChMessage | null }>;
+        pickImage(): Promise<{ item: ChMessage | null } | { canceled: true }>;
+        sendImageData(base64: string, mime: string): Promise<{ item: ChMessage | null }>;
+        startStream(): Promise<{ started: boolean }>;
+        stopStream(): Promise<{ stopped: boolean }>;
+        onEvent(cb: (evt: { type: string; data?: unknown }) => void): () => void;
+      };
+      manga: {
+        list(p?: { page?: number; order?: 'updated' | 'popular'; limit?: number }): Promise<{
+          total: number;
+          items: MangaItem[];
+          next: number | null;
+        }>;
+        search(q: string, page?: number): Promise<{ total: number; items: MangaItem[]; next: number | null }>;
+        detail(id: string): Promise<MangaDetail>;
+        chapters(id: string): Promise<{ chapters: MangaChapter[]; total: number }>;
+        pages(chapterId: string): Promise<{ pages: string[]; hash: string }>;
+        resolve(q: string): Promise<{ en: string; ro: string; zh: string; id?: string }>;
+      };
+      win: {
+        openReader(src: 'mdx' | 'pill', mid: string, ci: number): Promise<{ ok: boolean }>;
+      };
+      pill: {
+        search(q: string, page?: number): Promise<{ total: number; items: { id: string; title: string; cover: string }[]; next: number | null }>;
+        detail(id: string): Promise<{ id: string; title: string; cover: string; desc: string; chapters: { id: string; title: string }[] }>;
+        chapters(id: string): Promise<{ chapters: { id: string; title: string }[]; total: number }>;
+        pages(id: string): Promise<{ pages: string[]; referer: string }>;
+      };
+      c4: {
+        list(p?: { page?: number; order?: 'updated' | 'popular'; limit?: number }): Promise<{
+          total: number;
+          items: C4Item[];
+          next: number | null;
+        }>;
+        search(q: string, page?: number): Promise<{ total: number; items: C4Item[]; next: number | null }>;
+        detail(id: string, fb?: Partial<C4Item>): Promise<C4Detail>;
+        chapters(id: string, fb?: Partial<C4Item>): Promise<{ chapters: C4Chapter[]; blocked: boolean; diag?: Record<string, unknown> }>;
+        pages(id: string, chapter: string): Promise<{ pages: string[]; fromHtml: boolean }>;
+        proxy(rule?: string, relay?: boolean): Promise<{ rule: string; relay: boolean; loggedIn: boolean }>;
+        token(t: string): Promise<{ token: boolean }>;
+        probe(u: string): Promise<Record<string, unknown>>;
+        diag(id: string): Promise<Record<string, unknown>>;
       };
       ann: {
         list(): Promise<{ ok: boolean; serverTime: number; items: Announcement[] }>;

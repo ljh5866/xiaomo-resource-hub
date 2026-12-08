@@ -31,29 +31,42 @@ function base() {
   return (s.siteBase || 'https://ttals.com').replace(/\/+$/, '');
 }
 
-function request(url, { onProgress } = {}) {
+/**
+ * 流式下载到文件（支持断点续传）
+ * @param {string} url
+ * @param {string} file  目标文件
+ * @param {number} from  从第几字节开始（0 = 从头）
+ * @returns {Promise<{total:number, resumed:boolean}>}
+ */
+function downloadTo(url, file, from, onProgress) {
   return new Promise((resolve, reject) => {
     const go = (target, hops = 0) => {
       if (hops > 5) return reject(new Error('重定向过多'));
+      const headers = { 'user-agent': `Beatrice/${APP_VERSION}` };
+      if (from > 0) headers.range = `bytes=${from}-`;
       https
-        .get(target, { headers: { 'user-agent': `Beatrice/${APP_VERSION}` } }, (res) => {
+        .get(target, { headers }, (res) => {
           if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
             res.resume();
             return go(new URL(res.headers.location, target).toString(), hops + 1);
           }
-          if (res.statusCode !== 200) {
+          // 206 = 续传成功；200 = 服务器不支持 Range，只能整包重来
+          if (res.statusCode !== 200 && res.statusCode !== 206) {
             res.resume();
             return reject(new Error(`HTTP ${res.statusCode}`));
           }
-          const total = Number(res.headers['content-length'] || 0);
-          let got = 0;
-          const chunks = [];
+          const resumed = res.statusCode === 206 && from > 0;
+          const restLen = Number(res.headers['content-length'] || 0);
+          const total = resumed ? from + restLen : restLen;
+          const out = fs.createWriteStream(file, { flags: resumed ? 'a' : 'w' });
+          let got = resumed ? from : 0;
           res.on('data', (c) => {
             got += c.length;
-            chunks.push(c);
             if (onProgress) onProgress(got, total);
           });
-          res.on('end', () => resolve({ buf: Buffer.concat(chunks), total: got }));
+          res.pipe(out);
+          out.on('finish', () => resolve({ total, resumed }));
+          out.on('error', reject);
           res.on('error', reject);
         })
         .on('error', reject);
@@ -99,13 +112,14 @@ const update = {
     };
   },
 
-  /** 下载安装包到临时目录，返回本地路径；进度通过 onProgress 回调 */
+  /** 下载安装包（支持断点续传），返回本地路径 */
   async download(urls, onProgress) {
     const dir = path.join(require('node:os').tmpdir(), 'beatrice-update');
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, 'beatrice-setup.exe');
+    const part = `${file}.part`;
 
-    const candidates = [urls && urls.server, urls && urls.github].filter(Boolean).map((u) => {
+    const candidates = [urls && urls.server].filter(Boolean).map((u) => {
       if (/^https?:\/\//i.test(u)) return u;
       return `${base()}${u.startsWith('/') ? '' : '/'}${u}`;
     });
@@ -113,21 +127,36 @@ const update = {
     let lastErr = null;
     for (const u of candidates) {
       try {
-        const { buf } = await request(u, { onProgress });
-        if (buf.length < 1024 * 1024) throw new Error('安装包过小，可能没上传');
-        fs.writeFileSync(file, buf);
-        return { file, size: buf.length };
+        // 上次没下完就接着下
+        let from = 0;
+        try {
+          from = fs.existsSync(part) ? fs.statSync(part).size : 0;
+        } catch {
+          from = 0;
+        }
+        const { total } = await downloadTo(u, part, from, onProgress);
+        if (total < 1024 * 1024) throw new Error('安装包过小，可能没上传');
+        const got = fs.statSync(part).size;
+        if (total && got < total) throw new Error(`下载不完整（${got}/${total}）`);
+        fs.renameSync(part, file);
+        return { file, size: got };
       } catch (e) {
         lastErr = e;
+        // 服务器不支持 Range / 包变了 → 丢掉半截文件，下次从头下
+        try {
+          if (fs.existsSync(part)) fs.unlinkSync(part);
+        } catch {
+          /* ignore */
+        }
       }
     }
     throw lastErr || new Error('下载失败');
   },
 
-  /** 启动安装包并退出客户端（安装程序会接替完成升级） */
+  /** 启动安装包并退出客户端：静默安装（NSIS /S），装完自动启动新版 */
   install(file) {
     if (!file || !fs.existsSync(file)) throw new Error('安装包不存在');
-    spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
+    spawn(file, ['/S'], { detached: true, stdio: 'ignore' }).unref();
     setTimeout(() => require('electron').app.quit(), 400);
     return true;
   },

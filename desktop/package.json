@@ -2,7 +2,7 @@
   "name": "beatrice-resource",
   "productName": "碧翠丝资源",
   "private": true,
-  "version": "0.1.1",
+  "version": "1.1.0",
   "description": "碧翠丝资源 · 网盘解析与高速下载",
   "main": "electron/main.cjs",
   "type": "module",
@@ -12,10 +12,11 @@
     "start": "electron .",
     "app": "pnpm build && electron .",
     "icon": "node scripts/make-icon.mjs",
-    "dist": "pnpm build && electron-builder --win nsis && node scripts/set-exe-icon.mjs release/win-unpacked/BeatriceResource.exe",
+    "dist": "pnpm build && electron-builder --dir --win && node scripts/set-exe-icon.mjs release/win-unpacked/BeatriceResource.exe && electron-builder --prepackaged release/win-unpacked --win nsis",
     "pack": "pnpm build && electron-builder --dir --win && node scripts/set-exe-icon.mjs"
   },
   "dependencies": {
+    "crypto-js": "^4.2.0",
     "lucide-react": "^0.548.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
@@ -50,6 +51,19 @@
       "build/icon.png",
       "package.json"
     ],
+    "extraResources": [
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      },
+      {
+        "from": "catalog",
+        "to": "catalog",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
     "win": {
       "target": [
         "nsis"
@@ -67,6 +81,9 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "碧翠丝资源",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
       "artifactName": "beatrice-resource-Setup-${version}.${ext}",
       "deleteAppDataOnUninstall": false
     }

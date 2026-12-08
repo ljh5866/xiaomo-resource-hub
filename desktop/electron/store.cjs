@@ -31,6 +31,13 @@ function defaults() {
     annSeen: [],
     /** 阅读器窗口尺寸记忆 */
     readerSize: { w: 1080, h: 760 },
+    /** 书库收藏：key -> { key, source, id, title, author, cover, cat, at } */
+    favs: {},
+    mangaFavs: {},
+    /** 拷贝漫画账号 Token（可选；游客态只能拿列表） */
+    copyToken: '',
+    /** 拷贝漫画：没有本地代理时走本站服务器中转 */
+    comicRelay: true,
   };
 }
 
@@ -66,6 +73,11 @@ function init(dir) {
 function save() {
   if (!file) return;
   const tmp = `${file}.tmp`;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+  } catch {
+    /* 目录已存在 */
+  }
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
   fs.renameSync(tmp, file);
 }
@@ -120,8 +132,71 @@ const store = {
     save();
     return data.readerSize;
   },
-  account(provider) {
-    return data.accounts[provider] || null;
+  /** 书库收藏：key = `ln:<id>` 或 `cn:<id>` */
+  favs() {
+    const map = data.favs || {};
+    return Object.values(map).sort((a, b) => (b.at || 0) - (a.at || 0));
+  },
+  toggleFav(key, book) {
+    if (!data.favs) data.favs = {};
+    if (data.favs[key]) {
+      delete data.favs[key];
+    } else if (book && typeof book === 'object') {
+      data.favs[key] = {
+        key,
+        source: book.source === 'wodushu' ? 'wodushu' : 'linovelib',
+        id: String(book.id || ''),
+        title: String(book.title || '').slice(0, 120),
+        author: String(book.author || '').slice(0, 60),
+        cover: String(book.cover || '').slice(0, 500),
+        cat: String(book.cat || book.category || '').slice(0, 40),
+        at: Date.now(),
+      };
+    }
+    save();
+    return { fav: Boolean(data.favs[key]), list: this.favs() };
+  },
+  /** 漫画收藏：key = `mdx:<id>` 或 `pill:<path>` */
+  mangaFavs() {
+    const map = data.mangaFavs || {};
+    return Object.values(map).sort((a, b) => (b.at || 0) - (a.at || 0));
+  },
+  toggleMangaFav(key, m) {
+    if (!data.mangaFavs) data.mangaFavs = {};
+    if (data.mangaFavs[key]) {
+      delete data.mangaFavs[key];
+    } else if (m && typeof m === 'object') {
+      data.mangaFavs[key] = {
+        key,
+        source: m.source === 'pill' ? 'pill' : 'mdx',
+        id: String(m.id || ''),
+        title: String(m.title || '').slice(0, 160),
+        cover: String(m.cover || '').slice(0, 600),
+        at: Date.now(),
+      };
+    }
+    save();
+    return { fav: Boolean(data.mangaFavs[key]), list: this.mangaFavs() };
+  },
+  copyToken: () => data.copyToken || '',  setCopyToken(t) {
+    data.copyToken = String(t || '').trim();
+    save();
+    return data.copyToken.length > 0;
+  },
+  comicProxy: () => data.comicProxy || '',
+  setComicProxy(p) {
+    data.comicProxy = String(p || '').trim();
+    save();
+    return data.comicProxy;
+  },
+  /** 没有本地代理时，走本站服务器中转（香港节点） */
+  comicRelay: () => data.comicRelay !== false,
+  setComicRelay(on) {
+    data.comicRelay = Boolean(on);
+    save();
+    return data.comicRelay;
+  },
+  account(provider) {    return data.accounts[provider] || null;
   },
   setAccount(provider, account) {
     if (account) data.accounts[provider] = account;

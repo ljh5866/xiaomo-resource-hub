@@ -189,8 +189,8 @@ button {
   padding: 8px 12px;
   background: var(--rd-panel);
   border-bottom: 1px solid var(--rd-line);
-  /* 顶栏本身不做拖拽区：拖拽交给下面的 .rd-dragbar，
-     这样右上角窗口按钮不会被系统当成"拖动窗口"而吃掉点击。 */
+  /* 透明窗口上原生 app-region 拖动在部分 Windows 环境失效，
+     所以顶栏改成 no-drag，由页面自己用系统光标位移拖窗口。 */
   -webkit-app-region: no-drag;
 }
 
@@ -766,5 +766,22 @@ img.rd-cover {
   border-color: var(--rd-accent);
   color: #04120c;
   font-weight: 600;
+}
+
+
+/* 正文段落：中文小说首行缩进两字 */
+.rd-text p {
+  text-indent: 2em;
+}
+
+
+/* 在线书源标记 */
+.rd-online {
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--rd-line);
+  color: var(--rd-accent);
+  align-self: center;
 }
 

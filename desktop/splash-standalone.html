@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>碧翠丝 · 开屏动画</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0e1116; }
+  #wrap { position: fixed; inset: 0; }
+</style>
+</head>
+<body>
+<div id="wrap"></div>
+<script type="module">
+/* ============ 1) 轮廓点（单独分离，改这里就能改形状） ============ */
+const OUTLINE = (() => {
+  const ellipse = (cx, cy, rx, ry, n, from = 0, to = Math.PI * 2) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = from + ((to - from) * i) / n;
+      return { x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry };
+    });
+
+  const twintail = (side, n) => Array.from({ length: n }, (_, i) => {
+    const t = i / (n - 1);
+    const r = 0.085 + t * 0.055 + Math.sin(t * Math.PI) * 0.02;
+    const a = t * Math.PI * 2.1 * side;
+    return {
+      x: 0.5 + side * (0.235 + t * 0.075) + Math.cos(a) * r * 0.7,
+      y: 0.30 + t * 0.30 + Math.sin(a) * r,
+    };
+  });
+
+  const dress = (n) => {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      out.push({ x: 0.335 + t * 0.33, y: 0.63 + 0.16 + Math.sin(t * Math.PI * 6) * 0.012 });
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      const t = i / (n - 1);
+      out.push({ x: 0.335 + t * 0.33, y: 0.63 - Math.sin(t * Math.PI) * 0.02 });
+    }
+    return out;
+  };
+
+  const bow = (cx, cy) => [
+    { x: cx - 0.055, y: cy }, { x: cx - 0.02, y: cy - 0.035 },
+    { x: cx + 0.02, y: cy - 0.035 }, { x: cx + 0.055, y: cy },
+    { x: cx + 0.02, y: cy + 0.035 }, { x: cx - 0.02, y: cy + 0.035 },
+  ];
+
+  return [
+    { name: '头发外轮廓', role: 'hair',  color: 'cream', points: ellipse(0.5, 0.295, 0.205, 0.215, 120) },
+    { name: '左马尾',     role: 'hair',  color: 'pink',  points: twintail(-1, 90) },
+    { name: '右马尾',     role: 'hair',  color: 'pink',  points: twintail(1, 90) },
+    { name: '脸颊',       role: 'head',  color: 'cream', points: ellipse(0.5, 0.40, 0.115, 0.115, 70, Math.PI * 0.15, Math.PI * 0.85) },
+    { name: '左眼',       role: 'eye',   color: 'rose',  points: ellipse(0.452, 0.385, 0.037, 0.045, 44) },
+    { name: '右眼',       role: 'eye',   color: 'rose',  points: ellipse(0.548, 0.385, 0.037, 0.045, 44) },
+    { name: '嘴巴',       role: 'mouth', color: 'rose',  points: ellipse(0.5, 0.462, 0.026, 0.02, 26, 0, Math.PI) },
+    { name: '连衣裙',     role: 'body',  color: 'pink',  points: dress(56) },
+    { name: '左蝴蝶结',   role: 'deco',  color: 'rose',  points: bow(0.365, 0.335) },
+    { name: '右蝴蝶结',   role: 'deco',  color: 'rose',  points: bow(0.635, 0.335) },
+    { name: '肩线',       role: 'body',  color: 'cream', points: ellipse(0.5, 0.585, 0.155, 0.035, 40, Math.PI * 0.05, Math.PI * 0.95) },
+  ];
+})();
+
+const PALETTE = { pink: '#ffb6d5', cream: '#ffe9b8', rose: '#ff8fb8', glow: 'rgba(255,182,213,0.55)', bg: '#0e1116' };
+const TARGETS = OUTLINE.flatMap(g => g.points.map(p => ({ ...p, role: g.role, color: g.color })));
+
+/* ============ 2) 动画 ============ */
+const cv = document.createElement('canvas');
+document.getElementById('wrap').appendChild(cv);
+const ctx = cv.getContext('2d');
+const TITLE = '碧翠丝资源';
+const SUB = 'MANGA · NOVEL · RESOURCE';
+
+let W = 0, H = 0, dpr = Math.min(devicePixelRatio || 1, 2);
+function resize() {
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+resize(); addEventListener('resize', resize);
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const parts = TARGETS.map((t, i) => {
+  const side = i % 4;
+  return {
+    tx: t.x, ty: t.y, role: t.role, color: t.color,
+    x: side === 0 ? -0.1 : side === 1 ? 1.1 : Math.random(),
+    y: side === 2 ? -0.1 : side === 3 ? 1.1 : Math.random(),
+    delay: rand(0.15, 0.7), r: rand(1.6, 3.5), seed: rand(0, 1000),
+  };
+});
+
+const ease = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+const t0 = performance.now();
+
+function frame(now) {
+  const t = (now - t0) / 1000;
+  const s = Math.min(W * 0.62, H * 0.78);
+  const ox = (W - s) / 2, oy = H * 0.06;
+
+  ctx.fillStyle = PALETTE.bg; ctx.fillRect(0, 0, W, H);
+
+  const breath = 1 + Math.sin(t * 2.1) * 0.015;
+  const bp = (t - 1.9) % 2.6;
+  const blink = t > 1.9 && bp > 0 && bp < 0.16 ? 0.12 : 1;
+  const smile = t > 1.9 ? Math.min(1, (t - 1.9) / 0.6) : 0;
+
+  for (const p of parts) {
+    const k = ease((t - p.delay) / 1.15);
+    let tx = p.tx, ty = p.ty;
+    if (p.role === 'eye') ty = 0.385 + (p.ty - 0.385) * blink;
+    if (p.role === 'mouth') {
+      ty = 0.462 + (p.ty - 0.462) * (1 + smile * 1.6);
+      tx = 0.5 + (p.tx - 0.5) * (1 + smile * 0.5);
+    }
+    tx = 0.5 + (tx - 0.5) * breath;
+    ty = 0.52 + (ty - 0.52) * breath;
+
+    const gx = ox + tx * s, gy = oy + ty * s;
+    const wob = Math.sin(t * 6 + p.seed) * (1 - k) * 14;
+
+    if (k < 1) {
+      p.x += (gx - p.x * W) * 0.06 + (wob / W) * 0.4;
+      p.y += (gy - p.y * H) * 0.06 + (wob / H) * 0.4;
+      ctx.globalAlpha = 0.25 + k * 0.75;
+      ctx.fillStyle = PALETTE[p.color];
+      ctx.beginPath(); ctx.arc(p.x * W, p.y * H, p.r * (0.7 + k * 0.5), 0, 7); ctx.fill();
+    } else {
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = PALETTE[p.color];
+      ctx.shadowColor = PALETTE.glow; ctx.shadowBlur = 6;
+      ctx.beginPath();
+      ctx.arc(gx + Math.sin(t * 3 + p.seed) * 0.6, gy + Math.cos(t * 2.4 + p.seed) * 0.6, p.r, 0, 7);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  const tin = Math.min(1, Math.max(0, (t - 3.6) / 0.8));
+  const fout = t > 5 ? Math.min(1, (t - 5) / 0.8) : 0;
+  if (tin > 0) {
+    ctx.globalAlpha = tin * (1 - fout);
+    ctx.fillStyle = PALETTE.cream; ctx.textAlign = 'center';
+    ctx.font = `600 ${Math.round(s * 0.075)}px "Segoe UI","Microsoft YaHei",sans-serif`;
+    ctx.fillText(TITLE, W / 2, oy + s * 0.99);
+    ctx.globalAlpha = tin * 0.55 * (1 - fout);
+    ctx.font = `400 ${Math.round(s * 0.032)}px "Segoe UI","Microsoft YaHei",sans-serif`;
+    ctx.fillText(SUB, W / 2, oy + s * 1.06);
+  }
+  if (fout > 0) {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = `rgba(14,17,22,${fout})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+  if (t > 5.85) return;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

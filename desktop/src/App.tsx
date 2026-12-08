@@ -6,6 +6,8 @@ import {
   Loader2,
   Settings as SettingsIcon,
   User as UserIcon,
+  Images,
+  MessageSquare,
 } from 'lucide-react';
 import type { Announcement, Bootstrap, PanAccount, Settings, TaskView, UpdateInfo, User } from './types';
 import LoginPage from './pages/Login';
@@ -13,6 +15,10 @@ import LibraryPage from './pages/Library';
 import WorkPage, { type WorkTab } from './pages/Work';
 import DetailPage from './pages/Detail';
 import BooksPage from './pages/Books';
+import MangaPage from './pages/Manga';
+import ChannelPage from './pages/Channel';
+import ReaderWin from './pages/ReaderWin';
+import SplashCanvas from './splash/SplashCanvas';
 import SettingsPage from './pages/Settings';
 import ProfilePage from './pages/Profile';
 import brandImg from './assets/brand.png';
@@ -20,12 +26,14 @@ import { Toasts, type ToastItem } from './components/Toasts';
 import UpdateDialog from './components/UpdateDialog';
 import AnnouncementDialog from './components/AnnouncementDialog';
 
-type PageKey = 'library' | 'work' | 'books' | 'detail' | 'settings' | 'profile';
+type PageKey = 'library' | 'work' | 'books' | 'manga' | 'channel' | 'detail' | 'settings' | 'profile';
 
 const NAV: { key: PageKey; name: string; icon: typeof Download }[] = [
   { key: 'library', name: '资源库', icon: Layers },
   { key: 'work', name: '下载中心', icon: Download },
   { key: 'books', name: '书库', icon: BookOpen },
+  { key: 'manga', name: '漫画', icon: Images },
+  { key: 'channel', name: '频道', icon: MessageSquare },
   { key: 'settings', name: '设置', icon: SettingsIcon },
 ];
 
@@ -40,6 +48,13 @@ export default function App() {
   const [booting, setBooting] = useState(true);
   const [user, setUser] = useState<User | null>(null);
   const [page, setPage] = useState<PageKey>('library');
+  const [splashDone, setSplashDone] = useState(false);
+  const readerHash = typeof location !== 'undefined' && location.hash.startsWith('#reader') ? location.hash.slice(1) : '';
+  if (readerHash) {
+    const rp = new URLSearchParams(readerHash.replace(/^reader\??/, ''));
+    const rsrc = (rp.get('src') === 'pill' ? 'pill' : 'mdx') as 'mdx' | 'pill';
+    return <ReaderWin src={rsrc} mid={rp.get('mid') || ''} ci={Number(rp.get('ci') || 0)} />;
+  }
   const [detailSlug, setDetailSlug] = useState('');
   const [detailFrom, setDetailFrom] = useState<PageKey>('library');
   const [workTab, setWorkTab] = useState<WorkTab>('parse');
@@ -178,17 +193,26 @@ export default function App() {
   const title = useMemo(() => {
     if (page === 'library') return { h: '资源库', p: '站点全部资源，点开即可取链下载' };
     if (page === 'work') return WORK_TITLE[workTab];
-    if (page === 'books') return { h: '书库', p: '本机藏书 · 离线阅读' };
+    if (page === 'books') return { h: '书库', p: '轻小说 · 国产小说 · 在线书源 · 标签 / 搜索 / 点开即读' };
+    if (page === 'manga') return { h: '漫画', p: '统一搜索 · MangaDex 首页 · 多源可扩展' };
+    if (page === 'channel') return { h: '频道', p: '社区动态 · 公共群聊' };
     if (page === 'settings') return { h: '设置', p: '应用行为与解析下载参数' };
     if (page === 'detail') return { h: '资源详情', p: '查看信息、收藏与下载' };
     return { h: '我的', p: '下载 · 收藏 · 账号' };
   }, [page, workTab]);
 
-  if (booting) {
+  if (booting || !splashDone) {
+    // 启动阶段直接播开屏动画（取代原来的转圈）；点一下可跳过
     return (
-      <div className="empty" style={{ height: '100%' }}>
-        <Loader2 size={26} className="spin" />
-        <div>正在启动…</div>
+      <div
+        className="splash-overlay"
+        onClick={() => setSplashDone(true)}
+        title="点击跳过"
+      >
+        <SplashCanvas onDone={() => setSplashDone(true)} />
+        {booting && splashDone && (
+          <div className="splash-tip">正在载入资源…</div>
+        )}
       </div>
     );
   }
@@ -291,7 +315,9 @@ export default function App() {
                 }}
               />
             )}
-            {page === 'books' && <BooksPage />}
+            {page === 'books' && <BooksPage toast={toast} />}
+            {page === 'manga' && <MangaPage toast={toast} />}
+            {page === 'channel' && <ChannelPage toast={toast} />}
             {page === 'work' && (
               <WorkPage
                 tab={workTab}

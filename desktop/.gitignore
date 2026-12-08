@@ -5,3 +5,7 @@ shots/
 run-out.log
 run-err.log
 *.log
+# 藏书正文不进仓库（体积大且有版权），随安装包以 extraResources 分发
+books/
+# 书目索引（第三方元数据，构建期生成，随安装包分发）
+catalog/

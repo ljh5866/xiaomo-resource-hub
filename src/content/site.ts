@@ -91,11 +91,8 @@ export const site = {
     downloadLabel: "下载 Windows 版",
     /** 服务器直下（/api/app/download 读 data/downloads/ 里最新的安装包） */
     downloadHref: "/api/app/download",
-    /** GitHub Release 备用下载（发布会后填资产地址） */
-    githubUrl:
-      "https://github.com/ljh5866/xiaomo-resource-hub/releases/download/v0.1.1/beatrice-resource-Setup-0.1.1.exe",
-    githubLabel: "GitHub 下载",
-    githubNote: "两个地址同一个安装包；GitHub 走境外，服务器直下走香港",
+    /** 只保留服务器直下：GitHub 按钮默认不显示（留空即可隐藏） */
+    githubUrl: "",
     /** 低于此版本强制更新（也用 APP_MIN_VERSION 覆盖） */
     minVersion: "0.1.0",
     /** 本次更新说明，客户端弹窗里逐条展示 */
@@ -109,11 +106,9 @@ export const site = {
     secondaryLabel: "关于本站",
     secondaryHref: "/about",
     /**
-     * 服务器上没有本地包时的兜底下载地址（GitHub Release 资产），
-     * 也可以在服务器 .env 里用 APP_DOWNLOAD_URL 覆盖。留空则返回 404 提示。
+     * 服务器上没有本地包时的兜底下载地址；留空表示只走服务器直下。
      */
-    mirrorUrl:
-      "https://github.com/ljh5866/xiaomo-resource-hub/releases/download/v0.1.1/beatrice-resource-Setup-0.1.1.exe",
+    mirrorUrl: "",
     downloadNote: "安装包（.exe），双击安装、可选安装目录，装完桌面和开始菜单都有快捷方式。",
     metrics: [
       { label: "下载并发", value: "1024", unit: "线程" },

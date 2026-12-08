@@ -123,7 +123,7 @@ export default function UpdateDialog({
         <div className="modal-foot" style={{ marginTop: 16, justifyContent: 'flex-end', gap: 8 }}>
           {force ? (
             <>
-              <button className="btn danger sm" onClick={() => window.beatrice.openExternal(info.urls.github || '').catch(() => {})}>
+              <button className="btn danger sm" onClick={() => window.beatrice.openExternal(info.urls.server || '').catch(() => {})}>
                 手动下载
               </button>
               <button className="btn primary" onClick={install} disabled={stage !== 'ready' && stage === 'idle' ? false : stage !== 'ready'}>

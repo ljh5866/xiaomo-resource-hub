@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
+  BookOpen,
   Camera,
   Download,
   ExternalLink,
@@ -10,9 +11,10 @@ import {
   LogOut,
   RefreshCw,
   ShieldCheck,
+  Star,
   Trash2,
 } from 'lucide-react';
-import type { FavoriteItem, TaskView, User } from '../types';
+import type { FavBook, FavoriteItem, TaskView, User } from '../types';
 
 const ROLE_LABEL: Record<string, string> = { admin: '管理员', user: '普通用户' };
 
@@ -68,6 +70,11 @@ export default function ProfilePage({
   const [tasksBusy, setTasksBusy] = useState(false);
   const [favs, setFavs] = useState<FavoriteItem[]>([]);
   const [favBusy, setFavBusy] = useState(false);
+  // 书库收藏（本地）：轻小说 / 国产小说
+  const [bookFavs, setBookFavs] = useState<FavBook[]>([]);
+  const [mangaFavs, setMangaFavs] = useState<{ key: string; source: 'mdx' | 'pill'; id: string; title: string; cover: string; at: number }[]>([]);
+  /** 收藏卡片内的两个子分页：资源收藏 / 书库收藏 */
+  const [favView, setFavView] = useState<'res' | 'book' | 'manga'>('res');
 
   const initial = (user.name || 'B').trim().charAt(0).toUpperCase();
   const created = new Date(user.createdAt).toLocaleString('zh-CN', { hour12: false });
@@ -98,6 +105,12 @@ export default function ProfilePage({
       toast(String((e as Error).message || e), 'bad');
     } finally {
       setFavBusy(false);
+    }
+    try {
+      setBookFavs(await window.beatrice.bookFav.list());
+      setMangaFavs(await window.beatrice.mangaFav.list());
+    } catch {
+      /* 本地收藏读不到不影响资源收藏 */
     }
   }, [toast]);
 
@@ -228,7 +241,7 @@ export default function ProfilePage({
         </button>
         <button className={`subtab${tab === 'favorites' ? ' on' : ''}`} onClick={() => setTab('favorites')}>
           <Heart size={14} /> 收藏
-          <span className="subtab-badge">{favs.length}</span>
+          <span className="subtab-badge">{favs.length + bookFavs.length + mangaFavs.length}</span>
         </button>
         <button className={`subtab${tab === 'account' ? ' on' : ''}`} onClick={() => setTab('account')}>
           <KeyRound size={14} /> 账号
@@ -311,31 +324,34 @@ export default function ProfilePage({
       {tab === 'favorites' && (
         <div className="card">
           <div className="pad row" style={{ borderBottom: '1px solid var(--line-soft)' }}>
-            <Heart size={17} style={{ color: 'var(--jade)' }} />
-            <div className="grow">
-              <div style={{ fontWeight: 600 }}>
-                收藏 <span className="mono" style={{ color: 'var(--jade)' }}>{favs.length}</span>
-              </div>
-              <div className="small muted">和网站同步；点条目直接进详情页</div>
+            <div className="subtabs fav-subtabs">
+              <button className={`subtab${favView === 'res' ? ' on' : ''}`} onClick={() => setFavView('res')}>
+                <Heart size={14} /> 资源收藏 <span className="subtab-badge">{favs.length}</span>
+              </button>
+              <button className={`subtab${favView === 'book' ? ' on' : ''}`} onClick={() => setFavView('book')}>
+                <Star size={14} /> 书库收藏 <span className="subtab-badge">{bookFavs.length}</span>
+              </button>
+              <button className={`subtab${favView === 'manga' ? ' on' : ''}`} onClick={() => setFavView('manga')}>
+                <BookOpen size={14} /> 漫画收藏 <span className="subtab-badge">{mangaFavs.length}</span>
+              </button>
             </div>
+            <div className="grow" />
             <button className="btn sm ghost" onClick={loadFavs} disabled={favBusy}>
               <RefreshCw size={14} className={favBusy ? 'spin' : ''} /> 刷新
             </button>
           </div>
 
-          {favs.length === 0 ? (
-            <div className="pad small muted">{favBusy ? '读取中…' : '还没有收藏。在资源详情页点「收藏」就会出现在这里。'}</div>
-          ) : (
-            <div className="list">
-              {favs.map((f) => (
-                <button
-                  key={f.id}
-                  className="item fav-row"
-                  onClick={() => onOpenDetail(f.slug)}
-                  title="打开详情"
-                >
-                  <span className="mono small muted" style={{ width: 92, flex: 'none' }}>{f.code}</span>
-                  <div className="grow" style={{ minWidth: 0, textAlign: 'left' }}>
+          {favView === 'res' ? (
+            favs.length === 0 ? (
+              <div className="pad small muted">
+                {favBusy ? '读取中…' : '还没有资源收藏。在资源详情页点「收藏」就会出现在这里。'}
+              </div>
+            ) : (
+              <div className="list">
+                {favs.map((f) => (
+                  <button key={f.id} className="item fav-row" onClick={() => onOpenDetail(f.slug)} title="打开详情">
+                    <span className="mono small muted" style={{ width: 92, flex: 'none' }}>{f.code}</span>
+                    <div className="grow" style={{ minWidth: 0, textAlign: 'left' }}>
                     <div className="name" title={f.title}>{f.title}</div>
                     <div className="stat">
                       <span>{f.category || '未分类'}</span>
@@ -361,6 +377,114 @@ export default function ProfilePage({
                   </span>
                   <ExternalLink size={14} style={{ color: 'var(--muted)' }} />
                 </button>
+              ))}
+            </div>
+            )
+          ) : favView === 'manga' ? (
+            mangaFavs.length === 0 ? (
+              <div className="pad small muted">还没有漫画收藏。在漫画页卡片右上角的星标、或详情页「收藏」即可加入。</div>
+            ) : (
+              <div className="list">
+                {mangaFavs.map((f) => (
+                  <div key={f.key} className="item fav-row">
+                    <div className="bk-fav-cover" style={{ width: 34, height: 47 }}>
+                      {f.cover ? (
+                        <img src={f.cover} alt={f.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      ) : (
+                        <div className="bk-cover-fallback">
+                          <span>{f.title.slice(0, 1)}</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="grow" style={{ minWidth: 0, textAlign: 'left' }}>
+                      <div className="name" title={f.title}>
+                        {f.title}
+                      </div>
+                      <div className="stat">
+                        <span>{f.source === 'pill' ? 'MangaPill' : 'MangaDex'}</span>
+                      </div>
+                    </div>
+                    <button
+                      className="btn sm"
+                      title="从第 1 话开始读"
+                      onClick={() => void window.beatrice.win.openReader(f.source, f.id, 0)}
+                    >
+                      <BookOpen size={13} /> 阅读
+                    </button>
+                    <button
+                      className="btn sm ghost"
+                      title="取消收藏"
+                      onClick={async () => {
+                        try {
+                          await window.beatrice.mangaFav.toggle(f.key, {
+                            source: f.source,
+                            id: f.id,
+                            title: f.title,
+                            cover: f.cover,
+                          });
+                          setMangaFavs((prev) => prev.filter((x) => x.key !== f.key));
+                          toast('已取消漫画收藏');
+                        } catch (err) {
+                          toast(String((err as Error).message || err), 'bad');
+                        }
+                      }}
+                    >
+                      <Star size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : bookFavs.length === 0 ? (
+            <div className="pad small muted">还没有书库收藏。在书库卡片右上角的星标、或详情页「收藏」即可加入。</div>
+          ) : (
+            <div className="list">
+              {bookFavs.map((f) => (
+                <div key={f.key} className="item fav-row">
+                  <div className="bk-fav-cover" style={{ width: 34, height: 47 }}>
+                    {f.cover ? (
+                      <img src={f.cover} alt={f.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    ) : (
+                      <div className="bk-cover-fallback">
+                        <span>{f.title.slice(0, 1)}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="grow" style={{ minWidth: 0, textAlign: 'left' }}>
+                    <div className="name" title={f.title}>
+                      {f.title}
+                    </div>
+                    <div className="stat">
+                      <span>{f.source === 'wodushu' ? '国产' : '轻小说'}</span>
+                      <span>{f.author || '佚名'}</span>
+                      {f.cat && <span>{f.cat}</span>}
+                    </div>
+                  </div>
+                  <button
+                    className="btn sm"
+                    onClick={() =>
+                      void window.beatrice.reader
+                        .open({ id: f.id, title: f.title, chapter: 0, source: f.source })
+                        .catch((e) => toast(String((e as Error).message || e), 'bad'))
+                    }
+                  >
+                    <BookOpen size={13} /> 继续阅读
+                  </button>
+                  <button
+                    className="btn sm ghost"
+                    title="取消收藏"
+                    onClick={async () => {
+                      try {
+                        const r = await window.beatrice.bookFav.toggle(f.key);
+                        setBookFavs(r.list);
+                      } catch (e) {
+                        toast(String((e as Error).message || e), 'bad');
+                      }
+                    }}
+                  >
+                    <Heart size={14} />
+                  </button>
+                </div>
               ))}
             </div>
           )}

@@ -155,7 +155,14 @@ export default function LibraryPage({
       setTagError('');
       return;
     }
-    window.beatrice.res
+    const api = window.beatrice.res;
+    if (!api || typeof api.tags !== 'function') {
+      // 老版本 preload 没有这个方法：不要让它把整个界面炸掉
+      setTags([]);
+      setTagError('');
+      return;
+    }
+    api
       .tags(category)
       .then((r) => {
         if (alive) {
